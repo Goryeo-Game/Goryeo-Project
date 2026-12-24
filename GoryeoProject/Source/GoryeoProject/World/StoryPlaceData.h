@@ -59,6 +59,8 @@ struct FPlaceLight
 struct FPlaceSprite
 {
 	bool bSmoke = false;
+	/** 불빛 대신 아침 빛을 받는 옅은 연기 */
+	bool bDaylight = false;
 	/** 그림의 아래쪽 가운데 */
 	FVector Location = FVector::ZeroVector;
 	float Width = 100.0f;
@@ -71,7 +73,9 @@ struct FPlaceSprite
 enum class EPlaceAmbience : int32
 {
 	SnowyNight = 0,
-	Burning = 1
+	Burning = 1,
+	/** 불이 꺼진 뒤의 흐린 아침 */
+	AshenMorning = 2
 };
 
 /** 플레이어와 증언자가 설 자리 */

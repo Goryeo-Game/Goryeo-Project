@@ -172,7 +172,10 @@ bool FStoryPlaceData::LoadFromFile(const FString& FilePath)
 	{
 		int32 AmbienceNumber = 0;
 		Reader << AmbienceNumber;
-		Ambience = AmbienceNumber == static_cast<int32>(EPlaceAmbience::Burning) ? EPlaceAmbience::Burning : EPlaceAmbience::SnowyNight;
+		if (AmbienceNumber == static_cast<int32>(EPlaceAmbience::Burning) || AmbienceNumber == static_cast<int32>(EPlaceAmbience::AshenMorning))
+		{
+			Ambience = static_cast<EPlaceAmbience>(AmbienceNumber);
+		}
 
 		ReadCount(Reader, Count);
 		for (int32 Index = 0; Index < Count && !Reader.IsError(); ++Index)
@@ -183,6 +186,7 @@ bool FStoryPlaceData::LoadFromFile(const FString& FilePath)
 			ReadVector(Reader, Sprite.Location);
 			Reader << Sprite.Width << Sprite.Height << Sprite.Phase;
 			Sprite.bSmoke = SmokeFlag != 0;
+			Sprite.bDaylight = Ambience == EPlaceAmbience::AshenMorning;
 		}
 	}
 

@@ -1,13 +1,11 @@
 ﻿#include "Story/DepartureNightActor.h"
 #include "Blueprint/UserWidget.h"
 #include "Engine/World.h"
-#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GoryeoProject.h"
 #include "GoryeoProjectCharacter.h"
 #include "InputCoreTypes.h"
 #include "Rescue/RescueWidget.h"
-#include "Sound/StorySoundSubsystem.h"
 #include "Testimony/TestimonyListenerComponent.h"
 #include "World/StoryPlaceActor.h"
 
@@ -20,20 +18,9 @@ namespace DepartureNightSettings
 	constexpr double GateReach = 360.0;
 	constexpr float HoldToLeaveSeconds = 1.1f;
 
-	/** 행렬을 바라보는 시간. 뒤쪽 절반 동안 화면이 어두워진다. */
-	constexpr float WatchSeconds = 6.5f;
-	constexpr float CoverStartSeconds = 2.8f;
-
-	constexpr float RestSeconds = 1.5f;
-	constexpr float SecondsPerLetter = 0.115f;
-	constexpr float SentencePauseSeconds = 0.75f;
-	constexpr float ReadSeconds = 2.9f;
-	/** 마지막 날의 글은 다음 장소를 세우는 몇 초 동안에도 화면에 남아 있다. */
-	constexpr float LastReadSeconds = 1.6f;
-
-	constexpr float TextFadeSeconds = 1.6f;
-	constexpr float CoverOpenSeconds = 3.0f;
-	constexpr int32 CoverLayer = 50;
+	/** 행렬을 한동안 바라본 뒤에 화면이 어두워진다. */
+	constexpr float CoverDelaySeconds = 2.8f;
+	constexpr float CoverSeconds = 3.3f;
 
 	/** 문밖의 행렬이 있는 쪽 (문을 기준으로 한 cm) */
 	const FVector ProcessionOffset(2300.0, 0.0, 150.0);
@@ -77,24 +64,12 @@ void ADepartureNightActor::Begin(AStoryPlaceActor* NewPlace, AGoryeoProjectChara
 
 void ADepartureNightActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	LockPlayer(false);
 	if (GuideWidget)
 	{
 		GuideWidget->RemoveFromParent();
 		GuideWidget = nullptr;
 	}
-	if (DaysWidget)
-	{
-		DaysWidget->RemoveFromParent();
-		DaysWidget = nullptr;
-	}
 	Super::EndPlay(EndPlayReason);
-}
-
-void ADepartureNightActor::EnterStage(EStage NewStage)
-{
-	Stage = NewStage;
-	StageSeconds = 0.0f;
 }
 
 void ADepartureNightActor::Tick(float DeltaTime)
@@ -105,56 +80,17 @@ void ADepartureNightActor::Tick(float DeltaTime)
 	{
 		return;
 	}
-
-	StageSeconds += DeltaTime;
-	switch (Stage)
+	if (bWatching)
 	{
-	case EStage::Alley:
-		UpdateAlley(DeltaTime);
-		break;
-
-	case EStage::Watching:
-		UpdateWatching(DeltaTime);
-		break;
-
-	case EStage::Resting:
-		if (StageSeconds >= DepartureNightSettings::RestSeconds)
-		{
-			StartDay(DayIndex);
-		}
-		break;
-
-	case EStage::Writing:
-		UpdateWriting(DeltaTime);
-		break;
-
-	case EStage::Reading:
-	{
-		const bool bLastDay = DayIndex >= Days.Num() - 1;
-		const float WantedSeconds = bLastDay ? DepartureNightSettings::LastReadSeconds : DepartureNightSettings::ReadSeconds;
-		// 마지막 글은 화면에 다 나타난 뒤에 넘어가야 한다.
-		if (StageSeconds < WantedSeconds && (bLastDay || !WasSkipPressed()))
-		{
-			break;
-		}
-		if (!bLastDay)
-		{
-			StartDay(DayIndex + 1);
-			break;
-		}
-		DaysWidget->SetHintVisible(false);
-		EnterStage(EStage::Opening);
-		OnDaysPassed.ExecuteIfBound();
-		break;
+		WatchProcession(DeltaTime);
 	}
-
-	case EStage::Opening:
-		UpdateOpening(DeltaTime);
-		break;
+	else
+	{
+		UpdateGuide(DeltaTime);
 	}
 }
 
-void ADepartureNightActor::UpdateAlley(float DeltaTime)
+void ADepartureNightActor::UpdateGuide(float DeltaTime)
 {
 	if (!GuideWidget)
 	{
@@ -219,117 +155,25 @@ void ADepartureNightActor::UpdateAlley(float DeltaTime)
 
 void ADepartureNightActor::StartWatching()
 {
-	APlayerController* Controller = GetPlayerController();
-	DaysWidget = CreateWidget<UPassingDaysWidget>(Controller, UPassingDaysWidget::StaticClass());
-	if (!DaysWidget)
-	{
-		return;
-	}
-
-	Days = MakeDays();
-	DayIndex = 0;
-	DaysWidget->SetDays(Days);
-	DaysWidget->AddToViewport(DepartureNightSettings::CoverLayer);
-
+	bWatching = true;
 	GuideWidget->RemoveFromParent();
 	GuideWidget = nullptr;
-	LockPlayer(true);
-	bSkipKeyWasDown = true;
-	EnterStage(EStage::Watching);
+
+	FPassingDaysScene DaysScene;
+	DaysScene.Days = MakeDays();
+	DaysScene.CoverDelay = DepartureNightSettings::CoverDelaySeconds;
+	DaysScene.CoverSeconds = DepartureNightSettings::CoverSeconds;
+	OnNightOver.ExecuteIfBound(DaysScene);
 }
 
-void ADepartureNightActor::UpdateWatching(float DeltaTime)
+void ADepartureNightActor::WatchProcession(float DeltaTime) const
 {
-	using namespace DepartureNightSettings;
-
-	// 천천히 행렬 쪽으로 고개를 돌린다.
 	APlayerController* Controller = GetPlayerController();
 	FVector ViewLocation;
 	FRotator ViewRotation;
 	Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
-	const FRotator WantedRotation = (GateLocation + ProcessionOffset - ViewLocation).Rotation();
+	const FRotator WantedRotation = (GateLocation + DepartureNightSettings::ProcessionOffset - ViewLocation).Rotation();
 	Controller->SetControlRotation(FMath::RInterpTo(Controller->GetControlRotation(), WantedRotation, DeltaTime, 1.6f));
-
-	DaysWidget->SetCover(FMath::SmoothStep(CoverStartSeconds, WatchSeconds - 0.4f, StageSeconds));
-	if (StageSeconds < WatchSeconds)
-	{
-		return;
-	}
-	DaysWidget->SetCover(1.0f);
-	if (UStorySoundSubsystem* Sounds = GetSounds())
-	{
-		// 밤의 소리를 거두고, 사흘 내내 이어지는 음악 한 곡을 튼다.
-		FPlaceSounds DaysSounds;
-		DaysSounds.MusicFile = TEXT("Places/PassingDays_Music.wav");
-		DaysSounds.MusicFadeSeconds = 0.8f;
-		Sounds->StartPlace(DaysSounds);
-	}
-	EnterStage(EStage::Resting);
-}
-
-void ADepartureNightActor::StartDay(int32 NewDayIndex)
-{
-	DayIndex = NewDayIndex;
-	WrittenLetters = 0.0f;
-	// 날의 이름이 먼저 떠오르고 글이 뒤따른다.
-	PauseLeft = 1.1f;
-	DaysWidget->SetCurrentDay(DayIndex);
-	DaysWidget->SetHintVisible(true);
-	EnterStage(EStage::Writing);
-}
-
-void ADepartureNightActor::UpdateWriting(float DeltaTime)
-{
-	const int32 LetterCount = DaysWidget->GetLetterCount(DayIndex);
-	if (WasSkipPressed())
-	{
-		WrittenLetters = LetterCount;
-	}
-	else if (PauseLeft > 0.0f)
-	{
-		PauseLeft -= DeltaTime;
-	}
-	else
-	{
-		const int32 LettersBefore = FMath::FloorToInt32(WrittenLetters);
-		WrittenLetters += DeltaTime / DepartureNightSettings::SecondsPerLetter;
-		const int32 LettersAfter = FMath::Min(FMath::FloorToInt32(WrittenLetters), LetterCount);
-		for (int32 LetterIndex = LettersBefore; LetterIndex < LettersAfter; ++LetterIndex)
-		{
-			if (DaysWidget->IsSentenceEnd(DayIndex, LetterIndex))
-			{
-				PauseLeft = DepartureNightSettings::SentencePauseSeconds;
-			}
-		}
-	}
-
-	// 번지는 글자까지 다 보이도록 조금 넉넉하게 센다.
-	constexpr float ExtraLetters = 3.0f;
-	DaysWidget->ShowLetters(DayIndex, WrittenLetters >= LetterCount ? LetterCount + ExtraLetters : WrittenLetters);
-	if (WrittenLetters >= LetterCount)
-	{
-		EnterStage(EStage::Reading);
-	}
-}
-
-void ADepartureNightActor::UpdateOpening(float DeltaTime)
-{
-	using namespace DepartureNightSettings;
-
-	// 장소를 세우느라 멈췄던 시간이 한꺼번에 흘러 화면이 갑자기 열리지 않게 한다.
-	constexpr float LongestStep = 0.05f;
-	StageSeconds -= FMath::Max(DeltaTime - LongestStep, 0.0f);
-
-	DaysWidget->SetTextAmount(1.0f - FMath::SmoothStep(0.3f, TextFadeSeconds, StageSeconds));
-	DaysWidget->SetCover(1.0f - FMath::SmoothStep(TextFadeSeconds, TextFadeSeconds + CoverOpenSeconds, StageSeconds));
-	if (StageSeconds > TextFadeSeconds)
-	{
-		LockPlayer(false);
-	}
-	if (StageSeconds > TextFadeSeconds + CoverOpenSeconds)
-	{
-		Destroy();
-	}
 }
 
 TArray<FStoryDay> ADepartureNightActor::MakeDays() const
@@ -352,44 +196,9 @@ TArray<FStoryDay> ADepartureNightActor::MakeDays() const
 	return { First, Second, Third };
 }
 
-bool ADepartureNightActor::WasSkipPressed()
-{
-	const APlayerController* Controller = GetPlayerController();
-	const bool bKeyDown = Controller->IsInputKeyDown(EKeys::E) || Controller->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left)
-		|| Controller->IsInputKeyDown(EKeys::LeftMouseButton) || Controller->IsInputKeyDown(EKeys::Enter);
-	const bool bPressed = bKeyDown && !bSkipKeyWasDown;
-	bSkipKeyWasDown = bKeyDown;
-	return bPressed;
-}
-
-void ADepartureNightActor::LockPlayer(bool bLock)
-{
-	if (bPlayerLocked == bLock || !IsValid(NightPlayer))
-	{
-		return;
-	}
-
-	bPlayerLocked = bLock;
-	if (NightListener)
-	{
-		NightListener->SetSuspended(bLock);
-	}
-	if (APlayerController* Controller = GetPlayerController())
-	{
-		Controller->SetIgnoreMoveInput(bLock);
-		Controller->SetIgnoreLookInput(bLock);
-		NightPlayer->GetCharacterMovement()->StopMovementImmediately();
-	}
-}
-
 APlayerController* ADepartureNightActor::GetPlayerController() const
 {
 	return IsValid(NightPlayer) ? Cast<APlayerController>(NightPlayer->GetController()) : nullptr;
-}
-
-UStorySoundSubsystem* ADepartureNightActor::GetSounds() const
-{
-	return GetWorld()->GetSubsystem<UStorySoundSubsystem>();
 }
 
 #undef LOCTEXT_NAMESPACE

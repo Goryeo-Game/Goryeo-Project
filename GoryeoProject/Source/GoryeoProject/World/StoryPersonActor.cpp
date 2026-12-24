@@ -30,7 +30,14 @@ namespace StoryPersonSettings
 
 	FString GetFilePath(const FString& PersonId)
 	{
-		return FPaths::ProjectDir() / TEXT("SceneData/People") / PersonId + TEXT(".scene");
+		const FString Folder = FPaths::ProjectDir() / TEXT("SceneData/People");
+		FString FileName = PersonId;
+		// 불이 꺼진 뒤에 다시 만난 사람(이름 뒤에 After)은 따로 만든 모습이 없으면 처음 모습을 쓴다.
+		if (!FPaths::FileExists(Folder / FileName + TEXT(".scene")))
+		{
+			FileName.RemoveFromEnd(TEXT("After"));
+		}
+		return Folder / FileName + TEXT(".scene");
 	}
 }
 
@@ -150,13 +157,6 @@ void AStoryPersonActor::StandOnFloor(float DeltaTime, const AActor* IgnoredActor
 	}
 	const double NewHeight = FMath::FInterpTo(PersonLocation.Z, FloorHit.ImpactPoint.Z, static_cast<double>(DeltaTime), 14.0);
 	SetActorLocation(FVector(PersonLocation.X, PersonLocation.Y, NewHeight));
-}
-
-void AStoryPersonActor::PlaceAt(const FVector& NewLocation, const FVector& Target)
-{
-	const FVector ToTarget = (Target - NewLocation) * FVector(1.0, 1.0, 0.0);
-	SetActorLocationAndRotation(NewLocation, FRotator(0.0, ToTarget.Rotation().Yaw, 0.0));
-	UpdateFacing();
 }
 
 void AStoryPersonActor::UpdateFacing()

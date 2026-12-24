@@ -14,7 +14,9 @@
 #include "Engine/Texture2D.h"
 #include "Fonts/SlateFontInfo.h"
 #include "GameFramework/PlayerController.h"
+#include "Slate/WidgetTransform.h"
 #include "Styling/CoreStyle.h"
+#include "World/PlaceMaterials.h"
 
 #define LOCTEXT_NAMESPACE "RescueWidget"
 
@@ -36,6 +38,16 @@ namespace RescueWidgetStyle
 	/** 펼친 종이. 그림의 비율은 1200x860이다. */
 	const FVector2D PaperSize(1000.0, 717.0);
 	constexpr float PaperOpenPerSecond = 3.2f;
+
+	/** 불빛을 받은 돌풍 속 연기의 빛깔 */
+	const FLinearColor GustSmoke(0.052f, 0.026f, 0.014f);
+	/** 앞쪽 덩어리는 한꺼번에 몰려오고, 나머지는 드문드문 뒤를 잇는다. */
+	constexpr int32 FrontPuffCount = 15;
+	constexpr int32 PuffCount = 21;
+	constexpr float FrontPuffSpread = 0.6f;
+	constexpr float PuffPictureSize = 1000.0f;
+	/** 연기 한 덩어리가 화면을 가로지르는 시간 */
+	constexpr float PuffCrossSeconds = 4.0f;
 }
 
 UTextBlock* URescueWidget::MakeText(int32 FontSize, const FLinearColor& TextColor, FName Typeface)
@@ -89,6 +101,8 @@ void URescueWidget::NativeOnInitialized()
 		CoverSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
 		CoverSlot->SetOffsets(FMargin(0.0f));
 	}
+
+	BuildSmokePuffs(RootCanvas);
 
 	// 물건 위의 표시. 연기에 가려지지 않게 막보다 앞에 둔다.
 	MarkLayer = WidgetTree->ConstructWidget<UCanvasPanel>();
@@ -402,6 +416,92 @@ void URescueWidget::UpdateMarks(float DeltaTime)
 	}
 }
 
+void URescueWidget::BuildSmokePuffs(UCanvasPanel* RootCanvas)
+{
+	using namespace RescueWidgetStyle;
+
+	TArray<UTexture2D*> Pictures;
+	for (int32 PictureIndex = 1; PictureIndex <= 3; ++PictureIndex)
+	{
+		if (UTexture2D* Picture = PlaceMaterials::LoadPicture(FString::Printf(TEXT("Textures/SmokePuff_%d.png"), PictureIndex)))
+		{
+			Pictures.Add(Picture);
+		}
+	}
+	if (Pictures.IsEmpty())
+	{
+		return;
+	}
+
+	for (int32 PuffIndex = 0; PuffIndex < PuffCount; ++PuffIndex)
+	{
+		FSlateBrush PuffBrush;
+		PuffBrush.SetResourceObject(Pictures[PuffIndex % Pictures.Num()]);
+		PuffBrush.ImageSize = FVector2f(PuffPictureSize, PuffPictureSize);
+		UImage* Puff = WidgetTree->ConstructWidget<UImage>();
+		Puff->SetBrush(PuffBrush);
+		Puff->SetVisibility(ESlateVisibility::Collapsed);
+		if (UCanvasPanelSlot* PuffSlot = RootCanvas->AddChildToCanvas(Puff))
+		{
+			// 왼쪽 위 모서리에 가운데를 맞춰 두고, 그린 뒤에 옮긴다.
+			PuffSlot->SetSize(FVector2D(PuffPictureSize, PuffPictureSize));
+			PuffSlot->SetAlignment(FVector2D(0.5, 0.5));
+		}
+		SmokePuffs.Add(Puff);
+		PuffProgress.Add(1.0f);
+	}
+}
+
+void URescueWidget::UpdateSmokePuffs(const FVector2D& ScreenSize, float DeltaTime)
+{
+	using namespace RescueWidgetStyle;
+
+	if (bGustWanted && Gust <= 0.0f)
+	{
+		GustSpeed = 3.0f;
+		for (int32 PuffIndex = 0; PuffIndex < PuffProgress.Num(); ++PuffIndex)
+		{
+			PuffProgress[PuffIndex] = PuffIndex < FrontPuffCount
+				? -FrontPuffSpread * PuffIndex / FrontPuffCount
+				: -FrontPuffSpread - (1.0f - FrontPuffSpread) * (PuffIndex - FrontPuffCount) / (PuffCount - FrontPuffCount);
+		}
+	}
+	Gust = FMath::FInterpConstantTo(Gust, bGustWanted ? 1.0f : 0.0f, DeltaTime, bGustWanted ? 1.1f : 0.45f);
+	GustSpeed = FMath::FInterpTo(GustSpeed, bGustWanted ? 1.0f : 1.7f, DeltaTime, 1.5f);
+
+	const float Amount = FMath::SmoothStep(0.0f, 1.0f, Gust);
+	const float Thickness = FMath::GetMappedRangeValueClamped(FVector2f(1.0f, 2.2f), FVector2f(0.60f, 0.85f), GustSpeed);
+	for (int32 PuffIndex = 0; PuffIndex < SmokePuffs.Num(); ++PuffIndex)
+	{
+		float& Progress = PuffProgress[PuffIndex];
+		Progress += DeltaTime * GustSpeed / PuffCrossSeconds;
+		if (Progress >= 1.0f && bGustWanted)
+		{
+			Progress -= 1.0f;
+		}
+
+		UImage* Puff = SmokePuffs[PuffIndex];
+		if (Amount <= 0.0f || Progress <= 0.0f || Progress >= 1.0f || ScreenSize.Y <= 0.0)
+		{
+			Puff->SetVisibility(ESlateVisibility::Collapsed);
+			continue;
+		}
+
+		// 덩어리마다 크기와 높이와 기울기가 다르지만, 볼 때마다 같게 흐른다.
+		auto Vary = [PuffIndex](float Kind) { return FMath::Frac(FMath::Abs(FMath::Sin(PuffIndex * 12.9898f + Kind * 78.233f)) * 437.585f); };
+		const double PuffSize = ScreenSize.Y * (1.15 + 0.65 * Vary(1.0f));
+		const FVector2D PuffLocation(
+			FMath::Lerp(ScreenSize.X + PuffSize * 0.6, PuffSize * -0.6, static_cast<double>(Progress)),
+			ScreenSize.Y * (0.08 + 0.90 * FMath::Frac(PuffIndex * 0.618 + 0.2) - 0.16 * Progress));
+		const FVector2D PuffScale(PuffSize / PuffPictureSize * (0.9 + 0.25 * Progress));
+		const float PuffAngle = (Vary(3.0f) - 0.5f) * 70.0f + (Vary(4.0f) - 0.5f) * 46.0f * Progress;
+		const float EdgeFade = FMath::Min3(Progress / 0.1f, (1.0f - Progress) / 0.1f, 1.0f);
+		Puff->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Puff->SetRenderTransform(FWidgetTransform(PuffLocation, PuffScale, FVector2D::ZeroVector, PuffAngle));
+		Puff->SetRenderOpacity(Amount * Thickness * EdgeFade);
+	}
+}
+
 void URescueWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
@@ -426,7 +526,13 @@ void URescueWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	UpdatePaper(InDeltaTime);
 
 	ShownSmoke = FMath::FInterpTo(ShownSmoke, WantedSmoke, InDeltaTime, 2.5f);
-	SmokeCover->SetBrushColor(RescueWidgetStyle::Smoke.CopyWithNewOpacity(FMath::Max(ShownSmoke, Gust * 0.985f)));
+	const FVector2D ScreenSize = MyGeometry.GetLocalSize();
+	UpdateSmokePuffs(ScreenSize, InDeltaTime);
+
+	// 덩어리 사이로 훤히 뚫리지 않게 옅은 막을 함께 깐다. 그림이 없으면 막만으로 가린다.
+	const float GustCover = FMath::SmoothStep(0.0f, 1.0f, Gust) * (SmokePuffs.IsEmpty() ? 0.92f : 0.36f);
+	const FLinearColor CoverColor = FMath::Lerp(RescueWidgetStyle::Smoke, RescueWidgetStyle::GustSmoke, FMath::Clamp(Gust, 0.0f, 1.0f));
+	SmokeCover->SetBrushColor(CoverColor.CopyWithNewOpacity(FMath::Max(ShownSmoke, GustCover)));
 }
 
 #undef LOCTEXT_NAMESPACE

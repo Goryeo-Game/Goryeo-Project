@@ -486,12 +486,15 @@ void UTestimonyListenerComponent::RefreshPrompt()
 
 void UTestimonyListenerComponent::RefreshHeardCount()
 {
+	// 이 장소에 있는 사람만 센다.
 	int32 TotalCount = 0;
+	int32 HeardCount = 0;
 	for (TActorIterator<AWitnessActor> It(GetWorld()); It; ++It)
 	{
 		++TotalCount;
+		HeardCount += HeardWitnessIds.Contains(It->GetTestimony().WitnessId) ? 1 : 0;
 	}
-	Widget->SetHeardCount(HeardWitnessIds.Num(), TotalCount);
+	Widget->SetHeardCount(HeardCount, TotalCount);
 }
 
 void UTestimonyListenerComponent::RefreshUnheardMarks()

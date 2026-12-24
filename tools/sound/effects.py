@@ -39,6 +39,12 @@ def fall():
     for a,g,f in((.33,1.,46),(.42,.7,61),(.58,.45,74),(.83,.25,88)): i=int(a*SR);m=n-i;v=np.arange(m)/SR;y[i:]+=g*(np.sin(2*np.pi*np.cumsum(f+55*np.exp(-v/.03))/SR)*np.exp(-v/.19)+lp(r.normal(size=m),1300,1)*np.exp(-v/.05)*3.4+bp(r.normal(size=m),900,4200,1)*np.exp(-v/.035)*.7)
     for _ in range(46): i=int(r.uniform(.45,2.3)*SR);m=int(.03*SR);y[i:i+m]+=bp(r.normal(size=m),1200,6500,1)*np.exp(-np.arange(m)/(.004*SR))*r.uniform(.05,.4)*np.exp(-(i/SR-.45)/.9)
     return y
+def gust():
+    """불길 쪽에서 밀려와 문짝을 흔들고 지나가는 바람"""
+    r=np.random.default_rng(71);n=int(6.2*SR);t=np.arange(n)/SR;w=r.normal(size=n);sw=lp(r.normal(size=n),1.6,1);sw/=abs(sw).max();e=np.clip(t/.9,0,1)**1.6*(.42+.58*np.exp(-np.clip(t-1.1,0,9)/1.3))*np.clip((6.1-t)/2.0,0,1)
+    y=bp(w,70,260,1)*1.5*(1+.5*sw)+bp(w,260,900,1)*np.clip(e*1.2+.35*sw,0,2)*.75+bp(w,900,2600,1)*np.clip(e-.35+.2*sw,0,1)*.35;y*=e
+    for at in(1.05,1.32,1.78,2.7): i=int(at*SR);m=int(.12*SR);u=np.arange(m)/SR;y[i:i+m]+=(np.sin(2*np.pi*118*u)*np.exp(-u/.03)*.5+lp(r.normal(size=m),700,1)*np.exp(-u/.012)*.9)*r.uniform(.25,.5)*abs(y).max()
+    return y
 def save(k,x,db):
     f=int(.01*SR);x[:f]*=np.linspace(0,1,f);x[-f*4:]*=np.linspace(1,0,f*4);a=abs(x)>abs(x).max()*.05;x=np.tanh(x*10**(db/20)/np.sqrt((x[a]**2).mean()));sf.write(f'out/Effects/{k}.wav',x.astype('f4'),SR,subtype='PCM_16');print(k,round(len(x)/SR,2),round(abs(x).max(),2))
 if __name__=='__main__':
@@ -47,3 +53,4 @@ if __name__=='__main__':
     save('Water_Fill',fill(),-20);save('Water_Pour',pour(),-16);save('Paper',paper(),-24)
     save('Palm',palm(),-15);save('Charcoal',charcoal(),-23);save('Beam_Fall',fall(),-12)
     for i in range(3): save(f'Brush_{i+1}',brush(60+i),-27)
+    save('Gust',gust(),-19)

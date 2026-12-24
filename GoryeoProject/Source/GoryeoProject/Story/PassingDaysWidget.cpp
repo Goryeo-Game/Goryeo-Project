@@ -11,8 +11,6 @@
 #include "Story/StoryFonts.h"
 #include "Styling/CoreStyle.h"
 
-#define LOCTEXT_NAMESPACE "PassingDaysWidget"
-
 namespace PassingDaysStyle
 {
 	const FLinearColor Ink(0.86f, 0.81f, 0.70f);
@@ -58,7 +56,6 @@ void UPassingDaysWidget::NativeOnInitialized()
 	HintBlock = WidgetTree->ConstructWidget<UTextBlock>();
 	HintBlock->SetFont(FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 14.0f));
 	HintBlock->SetColorAndOpacity(FSlateColor(PassingDaysStyle::Muted));
-	HintBlock->SetText(LOCTEXT("Hint", "[E] 넘기기"));
 	HintBlock->SetVisibility(ESlateVisibility::Collapsed);
 	if (UCanvasPanelSlot* HintSlot = RootCanvas->AddChildToCanvas(HintBlock))
 	{
@@ -156,9 +153,10 @@ void UPassingDaysWidget::SetCurrentDay(int32 DayIndex)
 	CurrentDay = DayIndex;
 }
 
-void UPassingDaysWidget::SetHintVisible(bool bNewVisible)
+void UPassingDaysWidget::SetHint(const FText& NewHint)
 {
-	HintBlock->SetVisibility(bNewVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	HintBlock->SetText(NewHint);
+	HintBlock->SetVisibility(NewHint.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 }
 
 int32 UPassingDaysWidget::GetLetterCount(int32 DayIndex) const
@@ -179,10 +177,8 @@ void UPassingDaysWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
 	for (int32 DayIndex = 0; DayIndex < DayViews.Num(); ++DayIndex)
 	{
 		FDayView& View = DayViews[DayIndex];
-		const float WantedOpacity = DayIndex == CurrentDay ? 1.0f : DayIndex < CurrentDay ? PassingDaysStyle::PastDayOpacity : 0.0f;
+		const float WantedOpacity = DayIndex > CurrentDay ? 0.0f : DayIndex == CurrentDay || bAllDaysClear ? 1.0f : PassingDaysStyle::PastDayOpacity;
 		View.Opacity = FMath::FInterpConstantTo(View.Opacity, WantedOpacity, InDeltaTime, PassingDaysStyle::OpacityPerSecond);
 		View.Area->SetRenderOpacity(View.Opacity);
 	}
 }
-
-#undef LOCTEXT_NAMESPACE

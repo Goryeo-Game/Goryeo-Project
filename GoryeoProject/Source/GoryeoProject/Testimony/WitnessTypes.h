@@ -98,6 +98,10 @@ struct FWitnessTestimony
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Testimony", meta=(MultiLine="true"))
 	TArray<FText> Farewell;
 
+	/** 책에 남길 사람으로 고를 수 있는지. 다시 만난 사람의 뒷이야기는 고르지 않는다. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Record")
+	bool bForRecord = true;
+
 	/** 그대로 적으면 증언자가 위험해지는 이야기인지 여부 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Record")
 	bool bDangerousTruth = false;

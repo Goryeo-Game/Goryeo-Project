@@ -11,8 +11,12 @@ class APawn;
 class APlayerController;
 class ARescueMissionActor;
 class ADepartureNightActor;
+class AMorningAfterActor;
+class APassingDaysActor;
 class AStoryPlaceActor;
 class AWitnessActor;
+struct FPassingDaysScene;
+struct FWitnessTestimony;
 
 /**
  *  Simple GameMode for a first person game
@@ -42,7 +46,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Story")
 	FString BurningPlaceFile = TEXT("GaegyeongFire.scene");
 
-	/** Lets the P key jump between the two scenes for testing. The story connects them on its own. */
+	/** Scene file of the alley on the morning after the fire */
+	UPROPERTY(EditDefaultsOnly, Category="Story")
+	FString MorningPlaceFile = TEXT("GaegyeongAfter.scene");
+
+	/** Lets the P key jump from scene to scene for testing. The story connects them on its own. */
 	UPROPERTY(EditDefaultsOnly, Category="Prototype")
 	bool bAllowPlaceSwitchKey = true;
 
@@ -63,11 +71,16 @@ private:
 	void TravelToPlace(const FString& PlaceFile);
 	void FinishTravel();
 
-	/** The three days have been written down, so the burning alley can be built behind the dark screen. */
+	/** Writes the passing days on a dark screen and builds the next place behind it. */
+	void PassDays(const FPassingDaysScene& DaysScene, const FString& PlaceFile);
 	void OnDaysPassed();
 
+	void OnNightOver(const FPassingDaysScene& DaysScene);
+	void OnFireOver();
+	void OnEpisodeOver();
+
 	bool BuildStoryPlace(const FString& PlaceFile, APlayerController* PlayerController, APawn* PlayerPawn);
-	void SpawnWitnesses(const AStoryPlaceActor& StoryPlace);
+	void SpawnWitnesses(const AStoryPlaceActor& StoryPlace, const TArray<FWitnessTestimony>& Testimonies);
 	void SpawnPrototypeWitnesses(const APawn* PlayerPawn);
 
 	FTimerHandle PrepareStoryTimer;
@@ -76,9 +89,16 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<AStoryPlaceActor> CurrentPlace;
 
-	/** Ends the night and carries the player over the three days */
+	/** Ends the night at the far gate */
 	UPROPERTY(Transient)
 	TObjectPtr<ADepartureNightActor> DepartureNight;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AMorningAfterActor> MorningAfter;
+
+	/** The dark screen between two places. It removes itself when the dark lifts. */
+	UPROPERTY(Transient)
+	TObjectPtr<APassingDaysActor> PassingDays;
 
 	/** The tasks in the burning alley */
 	UPROPERTY(Transient)

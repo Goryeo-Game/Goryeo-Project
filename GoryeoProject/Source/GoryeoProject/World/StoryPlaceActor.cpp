@@ -11,6 +11,7 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
+#include "Containers/ArrayView.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -321,6 +322,7 @@ void AStoryPlaceActor::AddSprites(const FStoryPlaceData& Data)
 void AStoryPlaceActor::AddAir(const FStoryPlaceData& Data)
 {
 	const bool bBurning = Data.Ambience == EPlaceAmbience::Burning;
+	const bool bMorning = Data.Ambience == EPlaceAmbience::AshenMorning;
 
 	// 달빛 하나와, 눈에 되비친 하늘빛을 흉내 낸 그림자 없는 빛 둘
 	struct FSkyLamp
@@ -331,12 +333,21 @@ void AStoryPlaceActor::AddAir(const FStoryPlaceData& Data)
 		bool bCastShadow;
 	};
 	const float SkyBrightness = bBurning ? 0.35f : 1.0f;
-	const FSkyLamp SkyLamps[] =
+	const FSkyLamp NightLamps[] =
 	{
 		{ FVector(0.35, -0.62, -0.70), FLinearColor(0.60f, 0.74f, 1.0f), 0.16f, true },
 		{ FVector(0.10, 0.15, -1.0), FLinearColor(0.42f, 0.60f, 1.0f), 0.022f, false },
 		{ FVector(-0.45, 0.75, -0.35), FLinearColor(0.42f, 0.60f, 1.0f), 0.014f, false },
 	};
+	// 흐린 아침. 구름 뒤의 해는 그림자가 흐릿하고, 하늘 전체가 고르게 밝다.
+	const FSkyLamp MorningLamps[] =
+	{
+		{ FVector(0.35, -0.62, -0.70), FLinearColor(0.93f, 0.96f, 1.0f), 2.6f, true },
+		{ FVector(0.10, 0.15, -1.0), FLinearColor(0.80f, 0.88f, 1.0f), 1.7f, false },
+		{ FVector(-0.45, 0.75, -0.35), FLinearColor(0.80f, 0.88f, 1.0f), 0.9f, false },
+		{ FVector(0.55, 0.35, -0.25), FLinearColor(0.80f, 0.88f, 1.0f), 0.5f, false },
+	};
+	const TConstArrayView<FSkyLamp> SkyLamps = bMorning ? TConstArrayView<FSkyLamp>(MorningLamps) : TConstArrayView<FSkyLamp>(NightLamps);
 	for (const FSkyLamp& SkyLamp : SkyLamps)
 	{
 		UDirectionalLightComponent* Component = NewObject<UDirectionalLightComponent>(this);
@@ -346,6 +357,7 @@ void AStoryPlaceActor::AddAir(const FStoryPlaceData& Data)
 		Component->Intensity = SkyLamp.Lux * SkyBrightness;
 		Component->LightColor = SkyLamp.Color.ToFColor(true);
 		Component->CastShadows = SkyLamp.bCastShadow;
+		Component->LightSourceAngle = bMorning ? 24.0f : 0.5357f;
 		Component->bAtmosphereSunLight = false;
 		Component->ForwardShadingPriority = SkyLamp.bCastShadow ? 1 : 0;
 		Component->RegisterComponent();
@@ -358,10 +370,14 @@ void AStoryPlaceActor::AddAir(const FStoryPlaceData& Data)
 	Fog->RegisterComponent();
 	AddInstanceComponent(Fog);
 	// 불타는 골목에서는 낮게 깔린 연기가 불빛을 받아 지평선이 붉고, 머리 위는 검다.
-	Fog->SetFogDensity(bBurning ? 0.13f : 0.045f);
+	Fog->SetFogDensity(bBurning ? 0.13f : bMorning ? 0.075f : 0.045f);
 	Fog->SetFogHeightFalloff(bBurning ? 0.9f : 0.02f);
-	Fog->SetFogInscatteringColor(bBurning ? FLinearColor(0.040f, 0.0150f, 0.0075f) : FLinearColor(0.0085f, 0.0125f, 0.022f));
-	Fog->SetVolumetricFog(true);
+	const FLinearColor NightFogColor(0.0085f, 0.0125f, 0.022f);
+	const FLinearColor BurningFogColor(0.040f, 0.0150f, 0.0075f);
+	const FLinearColor MorningFogColor(0.86f, 0.92f, 1.0f);
+	Fog->SetFogInscatteringColor(bBurning ? BurningFogColor : bMorning ? MorningFogColor : NightFogColor);
+	// 흐린 아침의 하늘은 이 안개의 빛깔이 전부다. 빛줄기가 필요 없으므로 고른 안개만 쓴다.
+	Fog->SetVolumetricFog(!bMorning);
 	Fog->SetVolumetricFogExtinctionScale(1.0f);
 	Fog->SetVolumetricFogDistance(5000.0f);
 
@@ -372,15 +388,15 @@ void AStoryPlaceActor::AddAir(const FStoryPlaceData& Data)
 	FPostProcessSettings& Settings = PostProcess->Settings;
 	// 어둠에 눈이 익되, 밤이 낮처럼 밝아지지는 않게 한다.
 	Settings.bOverride_AutoExposureMinBrightness = true;
-	Settings.AutoExposureMinBrightness = bBurning ? -1.6f : -2.4f;
+	Settings.AutoExposureMinBrightness = bBurning ? -1.6f : bMorning ? 0.4f : -2.4f;
 	Settings.bOverride_AutoExposureMaxBrightness = true;
-	Settings.AutoExposureMaxBrightness = 0.6f;
+	Settings.AutoExposureMaxBrightness = bMorning ? 2.6f : 0.6f;
 	Settings.bOverride_AutoExposureBias = true;
-	Settings.AutoExposureBias = bBurning ? -0.2f : -1.1f;
+	Settings.AutoExposureBias = bBurning ? -0.2f : bMorning ? 0.4f : -1.1f;
 	Settings.bOverride_BloomIntensity = true;
-	Settings.BloomIntensity = 0.7f;
+	Settings.BloomIntensity = bMorning ? 0.35f : 0.7f;
 	Settings.bOverride_VignetteIntensity = true;
-	Settings.VignetteIntensity = 0.5f;
+	Settings.VignetteIntensity = bMorning ? 0.35f : 0.5f;
 	Settings.bOverride_FilmGrainIntensity = true;
 	Settings.FilmGrainIntensity = 0.12f;
 	PostProcess->RegisterComponent();
@@ -388,8 +404,9 @@ void AStoryPlaceActor::AddAir(const FStoryPlaceData& Data)
 
 	if (!bBurning)
 	{
+		// 아침에는 눈이 성기게, 느리게 내린다.
 		FDrift Snow;
-		AddDrift(MoveTemp(Snow), 700, FVector2f(70.0f, 125.0f), FVector2f(0.006f, 0.014f), FindSurfaceMaterial(Data, TEXT("snow")));
+		AddDrift(MoveTemp(Snow), bMorning ? 380 : 700, bMorning ? FVector2f(42.0f, 80.0f) : FVector2f(70.0f, 125.0f), FVector2f(0.006f, 0.014f), FindSurfaceMaterial(Data, TEXT("snow")));
 		return;
 	}
 
@@ -467,6 +484,11 @@ void AStoryPlaceActor::StartSounds(const FStoryPlaceData& Data)
 	if (Data.Ambience == EPlaceAmbience::Burning)
 	{
 		PlaceSounds.WindFile = TEXT("Places/Burning_Wind.wav");
+	}
+	else if (Data.Ambience == EPlaceAmbience::AshenMorning)
+	{
+		// 음악 없이 바람 소리만 둔다.
+		PlaceSounds.WindFile = TEXT("Places/Night_Wind.wav");
 	}
 	else
 	{

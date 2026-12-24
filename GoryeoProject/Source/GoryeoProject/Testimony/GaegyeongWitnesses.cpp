@@ -176,6 +176,85 @@ namespace
 		AddRecord(Witness, { TEXT("ChildLearningLetters.Home") }, LOCTEXT("ChildLearningLetters_RecordHome", "그 옆에는 집이라고 썼다."));
 		AddRecord(Witness, { TEXT("ChildLearningLetters.Live") }, LOCTEXT("ChildLearningLetters_RecordLive", "그 옆에는 살다라고 썼다."));
 		AddRecord(Witness, { TEXT("ChildLearningLetters.Go") }, LOCTEXT("ChildLearningLetters_RecordGo", "그 옆에는 가다라고 썼다."));
+		AddRecord(Witness, { TEXT("After.StoneName") }, LOCTEXT("ChildLearningLetters_RecordName", "그리고 제 이름을 제 손으로 대문에 남겼다."));
+		return Witness;
+	}
+
+	/** 불이 꺼진 뒤에 다시 만난 사람. 이름 뒤에 After가 붙으며, 사람 파일과 자리와 목소리가 모두 이 이름을 쓴다. */
+	FWitnessTestimony MakeMetAgain(const TCHAR* WitnessId, const FText& DisplayName, float StandingHeight)
+	{
+		FWitnessTestimony Witness;
+		Witness.WitnessId = WitnessId;
+		Witness.DisplayName = DisplayName;
+		Witness.StandingHeight = StandingHeight;
+		Witness.bForRecord = false;
+		return Witness;
+	}
+
+	/** 그날 밤의 비밀을 알고도 골목 사람들에게 말하지 않았는지 */
+	bool KeptSecret(const TSet<FName>& Knowledge)
+	{
+		return Knowledge.Contains(HeardJiChaemun) && !Knowledge.Contains(ToldKeeper) && !Knowledge.Contains(ToldGrandmother);
+	}
+
+	FWitnessTestimony MakeKeeperAfter(const TSet<FName>& Knowledge, bool bElderHere)
+	{
+		FWitnessTestimony Witness = MakeMetAgain(TEXT("GranaryKeeperAfter"), LOCTEXT("GranaryKeeperAfter_Name", "창고지기"), 132.0f);
+		Witness.AskLimit = 1;
+		Witness.Lines = {
+			LOCTEXT("GranaryKeeperAfter_Open_1", "이제 그 일을 아는 건 나하고 자네 책뿐일세."),
+			LOCTEXT("GranaryKeeperAfter_Open_2", "내 이름을 적게. 부탁이 아니라, 그게 사실이니까.") };
+
+		FWitnessAsk& Fear = AddAsk(Witness, TEXT("GranaryKeeperAfter.Fear"), LOCTEXT("GranaryKeeperAfter_AskFear", "이제는 두렵지 않으십니까"), {
+			LOCTEXT("GranaryKeeperAfter_Fear_1", "여전히 두렵네. 그래도 그날 밤처럼 혼자는 아니지 않나.") });
+		Fear.RequiredKnowledge = TEXT("GranaryKeeper.Fear");
+		Fear.bFree = true;
+
+		// 이웃 노인을 만날 수 있다면 이 이야기는 노인이 들려준다.
+		if (!bElderHere && Knowledge.Contains(ToldKeeper))
+		{
+			AddAsk(Witness, TEXT("GranaryKeeperAfter.Neighbors"), LOCTEXT("GranaryKeeperAfter_AskNeighbors", "옆집 사람들은 어떻게 되었습니까"), {
+				LOCTEXT("GranaryKeeperAfter_Neighbors_1", "옆집은 그 밤에 떠났지. 고갯길 눈 속에서 신발만 찾았다더군.") });
+		}
+		Witness.Farewell = { LOCTEXT("GranaryKeeperAfter_Bye_1", "다 적거든 한 번 읽어 주게. 내 귀로 듣고 싶네.") };
+		return Witness;
+	}
+
+	FWitnessTestimony MakeElderAfter(const TSet<FName>& Knowledge)
+	{
+		FWitnessTestimony Witness = MakeMetAgain(TEXT("NeighborElderAfter"), LOCTEXT("NeighborElderAfter_Name", "이웃 노인"), 160.0f);
+		Witness.AskLimit = 1;
+		Witness.Lines = { LOCTEXT("NeighborElderAfter_Open_1", "살아서 다시 보니 반갑네. 집은 이 모양이 됐네만.") };
+		if (Knowledge.Contains(ToldKeeper))
+		{
+			AddAsk(Witness, TEXT("NeighborElderAfter.Neighbors"), LOCTEXT("NeighborElderAfter_AskNeighbors", "옆집 사람들은 어떻게 되었습니까"), {
+				LOCTEXT("NeighborElderAfter_Neighbors_1", "옆집은 그 밤에 떠났지. 고갯길 눈 속에서 신발만 찾았다더군.") });
+		}
+		else if (KeptSecret(Knowledge))
+		{
+			Witness.Lines.Add(LOCTEXT("NeighborElderAfter_Open_2", "자네는 그날 밤에 알고 있었나?"));
+			AddAsk(Witness, TEXT("NeighborElderAfter.Admit"), LOCTEXT("NeighborElderAfter_AskAdmit", "알고 있었습니다"), {
+				LOCTEXT("NeighborElderAfter_Admit_1", "그랬군. 말해 주었으면 달랐을까. 나도 모르겠네.") });
+			AddAsk(Witness, TEXT("NeighborElderAfter.Silent"), LOCTEXT("NeighborElderAfter_AskSilent", "아무 말도 하지 못한다"), {
+				LOCTEXT("NeighborElderAfter_Silent_1", "대답하지 않아도 되네. 얼굴에 다 쓰여 있으니.") });
+		}
+		Witness.Farewell = { LOCTEXT("NeighborElderAfter_Bye_1", "가 보게. 적을 것이 많을 테니.") };
+		return Witness;
+	}
+
+	FWitnessTestimony MakeYouthAfter()
+	{
+		FWitnessTestimony Witness = MakeMetAgain(TEXT("NeighborYouthAfter"), LOCTEXT("NeighborYouthAfter_Name", "다리를 다친 청년"), 172.0f);
+		Witness.Lines = { LOCTEXT("NeighborYouthAfter_Open_1", "우리 집은 기둥이 하나 남았어요. 저걸로 다시 세우면 돼요.") };
+		Witness.Farewell = { LOCTEXT("NeighborYouthAfter_Bye_1", "다리요? 하루 지나니까 걸을 만해요.") };
+		return Witness;
+	}
+
+	FWitnessTestimony MakeWomanAfter()
+	{
+		FWitnessTestimony Witness = MakeMetAgain(TEXT("NeighborWomanAfter"), LOCTEXT("NeighborWomanAfter_Name", "길을 잃었던 아낙"), 160.0f);
+		Witness.Lines = { LOCTEXT("NeighborWomanAfter_Open_1", "어제 그 손이 아니었으면, 저는 지금 여기 없어요.") };
+		Witness.Farewell = { LOCTEXT("NeighborWomanAfter_Bye_1", "저도 남쪽으로 가려고요. 할머니도 아이 손 잡고 그리 가셨대요.") };
 		return Witness;
 	}
 }
@@ -183,6 +262,25 @@ namespace
 TArray<FWitnessTestimony> GaegyeongWitnesses::GetNightOfDeparture()
 {
 	return { MakeJiChaemun(), MakeGrandmother(), MakeGranaryKeeper(), MakeChild() };
+}
+
+TArray<FWitnessTestimony> GaegyeongWitnesses::GetMorningAfter(const TSet<FName>& Knowledge)
+{
+	const bool bElderHere = Knowledge.Contains(TEXT("Fire.Saved.NeighborElder"));
+	TArray<FWitnessTestimony> Witnesses = { MakeKeeperAfter(Knowledge, bElderHere) };
+	if (bElderHere)
+	{
+		Witnesses.Add(MakeElderAfter(Knowledge));
+	}
+	if (Knowledge.Contains(TEXT("Fire.Saved.NeighborYouth")))
+	{
+		Witnesses.Add(MakeYouthAfter());
+	}
+	if (Knowledge.Contains(TEXT("Fire.Saved.NeighborWoman")))
+	{
+		Witnesses.Add(MakeWomanAfter());
+	}
+	return Witnesses;
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -39,7 +39,11 @@ public:
 	/** 지난날의 글은 흐려진다. */
 	void SetCurrentDay(int32 DayIndex);
 
-	void SetHintVisible(bool bNewVisible);
+	/** 비어 있으면 안내를 감춘다. */
+	void SetHint(const FText& NewHint);
+
+	/** 지난날의 글도 흐려지지 않게 한다. */
+	void SetAllDaysClear(bool bNewClear) { bAllDaysClear = bNewClear; }
 
 	int32 GetLetterCount(int32 DayIndex) const;
 
@@ -75,4 +79,5 @@ private:
 
 	TArray<FDayView> DayViews;
 	int32 CurrentDay = INDEX_NONE;
+	bool bAllDaysClear = false;
 };

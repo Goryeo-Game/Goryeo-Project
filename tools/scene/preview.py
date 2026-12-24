@@ -1,9 +1,9 @@
 import os,bpy,pickle,sys,numpy as np,math,mathutils
-FIRE=bool(os.environ.get('FIRE'));D=pickle.load(open('fire.pkl' if FIRE else 'scene.pkl','rb')); args=sys.argv[1:]
-views={'s1':((1052,-282,158),(1165,-318,120)),'s2':((2810,-640,250),(2600,-600,175)),'g1':((1066,-290,158),(1172,-296,126)),'g2':((1100,-290,132),(1174,-300,116)),'k1':((2520,-40,160),(2890,-420,130)),'k2':((2855,-520,255),(2590,-650,140)),'k3':((2720,-600,255),(2590,-640,140)),'k4':((2855,-330,165),(2855,-500,190)),'door':((1062,-170,150),(1166,-300,112)),'door2':((1000,-150,150),(1150,-310,110)),'grin':((2855,-440,235),(2855,-700,190)),'grout':((2820,-150,165),(2855,-640,190)),'paper1':((886,100,50),(930,129,2)),'paper1f':((640,30,164),(930,128,20)),'jar':((2760,40,160),(3060,-170,60)),'elder':((4120,40,160),(4460,-150,70)),'w3':((3300,-60,160),(3640,30,70)),'wreck':((1180,-60,160),(1560,40,70)),'look':((2150,-120,160),(1200,60,150)),'p1':((1085,-40,156),(1006,-168,118)),'p2':((3018,-130,160),(2972,-306,122)),'p3':((1625,20,145),(1640,140,98)),'p4':((650,20,166),(830,57,125)),'wall':((1250,40,164),(1500,-250,110)),'start':((60,0,164),(900,10,170)),'gate':((880,40,164),(1090,-600,120)),'child':((1330,20,164),(1720,170,130)),'cart':((1560,-60,164),(2100,110,95)),'gran':((2560,-90,164),(2900,-560,165)),
+FIRE=bool(os.environ.get('FIRE'));AFTER=bool(os.environ.get('AFTER'));D=pickle.load(open('after.pkl' if AFTER else 'fire.pkl' if FIRE else 'scene.pkl','rb')); args=sys.argv[1:]
+views={'z1':((1128,-309,32),(1181,-322,27)),'z2':((1120,-300,62),(1181,-322,26)),'z3':((1100,-290,140),(1178,-318,134)),'a1':((60,0,160),(900,-10,150)),'a2':((740,-70,160),(1090,-310,128)),'a3':((1066,-290,158),(1172,-296,112)),'a4':((1078,-312,84),(1180,-316,52)),'a5':((2640,-60,160),(2870,-520,95)),'a6':((2880,-215,150),(2852,-396,88)),'a7':((3300,-20,160),(4300,60,150)),'a8':((1600,30,165),(1080,-500,110)),'s1':((1052,-282,158),(1165,-318,120)),'s2':((2810,-640,250),(2600,-600,175)),'g1':((1066,-290,158),(1172,-296,126)),'g2':((1100,-290,132),(1174,-300,116)),'k1':((2520,-40,160),(2890,-420,130)),'k2':((2855,-520,255),(2590,-650,140)),'k3':((2720,-600,255),(2590,-640,140)),'k4':((2855,-330,165),(2855,-500,190)),'door':((1062,-170,150),(1166,-300,112)),'door2':((1000,-150,150),(1150,-310,110)),'grin':((2855,-440,235),(2855,-700,190)),'grout':((2820,-150,165),(2855,-640,190)),'paper1':((886,100,50),(930,129,2)),'paper1f':((640,30,164),(930,128,20)),'jar':((2760,40,160),(3060,-170,60)),'elder':((4120,40,160),(4460,-150,70)),'w3':((3300,-60,160),(3640,30,70)),'wreck':((1180,-60,160),(1560,40,70)),'look':((2150,-120,160),(1200,60,150)),'p1':((1085,-40,156),(1006,-168,118)),'p2':((3018,-130,160),(2972,-306,122)),'p3':((1625,20,145),(1640,140,98)),'p4':((650,20,166),(830,57,125)),'wall':((1250,40,164),(1500,-250,110)),'start':((60,0,164),(900,10,170)),'gate':((880,40,164),(1090,-600,120)),'child':((1330,20,164),(1720,170,130)),'cart':((1560,-60,164),(2100,110,95)),'gran':((2560,-90,164),(2900,-560,165)),
 'end':((4250,30,164),(5250,10,190)),'back':((3300,40,164),(1900,60,150)),'yard':((1060,-430,164),(1080,-1000,150)),'top':((-700,-1500,1500),(1500,0,0)),'roof':((3500,-60,164),(3950,420,300)),'top2':((2000,-1900,1500),(3300,200,0))}
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene
-HAZE=((.040,.0150,.0075),.032)                       # 불빛을 받은 연기의 빛깔과 짙기(1m마다)
+HAZE=((.30,.325,.36),.016) if AFTER else ((.040,.0150,.0075),.032)                       # 불빛을 받은 연기의 빛깔과 짙기(1m마다)
 def haze(t,sh,add=False):
     N=t.nodes.new;L=t.links.new;cd=N('ShaderNodeCameraData');lp=N('ShaderNodeLightPath');e=N('ShaderNodeMath');e.operation='MULTIPLY_ADD';L(cd.outputs[2],e.inputs[0]);e.inputs[1].default_value=-HAZE[1];e.inputs[2].default_value=.12;x=N('ShaderNodeMath');x.operation='EXPONENT';L(e.outputs[0],x.inputs[0]);y=N('ShaderNodeMath');y.operation='SUBTRACT';y.inputs[0].default_value=1;y.use_clamp=True;L(x.outputs[0],y.inputs[1]);f=N('ShaderNodeMath');f.operation='MULTIPLY';L(y.outputs[0],f.inputs[0]);L(lp.outputs[0],f.inputs[1])
     em=N('ShaderNodeBsdfTransparent') if add else N('ShaderNodeEmission')
@@ -23,13 +23,13 @@ def mat(n,q):
     mr=N('ShaderNodeMapRange');mr.interpolation_type='SMOOTHSTEP';e=1.62-q['snow'];mr.inputs[1].default_value=e;mr.inputs[2].default_value=e+.22;L(ma.outputs[0],mr.inputs[0])
     mx=N('ShaderNodeMix');mx.data_type='RGBA';L(mr.outputs[0],mx.inputs[0]);L(mul.outputs[2],mx.inputs[6]);mx.inputs[7].default_value=(.62,.67,.74,1)
     if q['snow']<=0: mx.inputs[0].default_value=0;t.links.remove(mx.inputs[0].links[0])
-    p=N('ShaderNodeBsdfPrincipled');L(mx.outputs[2],p.inputs['Base Color']);L(b.outputs[1],p.inputs['Roughness']);L(nm.outputs[0],p.inputs['Normal']);p.inputs['Specular IOR Level'].default_value=.05 if n=='ink' else .4
+    p=N('ShaderNodeBsdfPrincipled');L(mx.outputs[2],p.inputs['Base Color']);L(b.outputs[1],p.inputs['Roughness']);L(nm.outputs[0],p.inputs['Normal']);p.inputs['Specular IOR Level'].default_value=.05 if n in('ink','charcoal') else .4
     p.inputs['Metallic'].default_value=q.get('metal',0)
     if q.get('skin'): p.inputs['Subsurface Weight'].default_value=.25;p.inputs['Subsurface Radius'].default_value=(1,.35,.18);p.inputs['Subsurface Scale'].default_value=.006
     if q['emit']>0: L(mul.outputs[2],p.inputs['Emission Color']);p.inputs['Emission Strength'].default_value=q['emit']
     o=N('ShaderNodeOutputMaterial');L(haze(t,p.outputs[0]) if FIRE else p.outputs[0],o.inputs[0]);return m
 M={n:mat(n,q) for n,q in D['s'].items()}
-D['m']=[m for m in D['m'] if not(os.environ.get('HIDE') and os.environ['HIDE'] in m[0])]
+D['m']=[m for m in D['m'] if not any(h and h in m[0] for h in os.environ.get('HIDE','').split(','))]
 F=np.array([1,-1,1.])*.01
 for n,sf,v,nn,uv,f,I in D['m']:
     me=bpy.data.meshes.new(n);vv=v*F;ff=f   # 거울 뒤집기로 앞면이 맞는다
@@ -50,7 +50,7 @@ if FIRE:
         m=bpy.data.materials.new(kind);m.use_nodes=True;t=m.node_tree;L=t.links.new;t.nodes.clear();N=t.nodes.new;a=N('ShaderNodeTexImage');a.image=bpy.data.images.load(f'/home/claude/scene/tex/{kind}_book.png');a.image.alpha_mode='CHANNEL_PACKED';e=N('ShaderNodeEmission');T=N('ShaderNodeBsdfTransparent')
         if kind=='fire': L(a.outputs[0],e.inputs[0]);e.inputs[1].default_value=2.0;q=N('ShaderNodeAddShader');L(e.outputs[0],q.inputs[0]);L(T.outputs[0],q.inputs[1]);out=haze(t,q.outputs[0],True)
         else:
-            uv=N('ShaderNodeUVMap');uv.uv_map='h';sp=N('ShaderNodeSeparateXYZ');L(uv.outputs[0],sp.inputs[0]);cr=N('ShaderNodeValToRGB');cr.color_ramp.elements[0].color=(.17,.058,.021,1);cr.color_ramp.elements[1].color=(.017,.012,.0115,1);cr.color_ramp.elements[1].position=.75;L(sp.outputs[1],cr.inputs[0]);mu=N('ShaderNodeMix');mu.data_type='RGBA';mu.blend_type='MULTIPLY';mu.inputs[0].default_value=1;L(a.outputs[0],mu.inputs[6]);L(cr.outputs[0],mu.inputs[7]);L(mu.outputs[2],e.inputs[0]);e.inputs[1].default_value=1.
+            uv=N('ShaderNodeUVMap');uv.uv_map='h';sp=N('ShaderNodeSeparateXYZ');L(uv.outputs[0],sp.inputs[0]);cr=N('ShaderNodeValToRGB');cr.color_ramp.elements[0].color=(.30,.31,.33,1) if AFTER else (.17,.058,.021,1);cr.color_ramp.elements[1].color=(.40,.42,.45,1) if AFTER else (.017,.012,.0115,1);cr.color_ramp.elements[1].position=.75;L(sp.outputs[1],cr.inputs[0]);mu=N('ShaderNodeMix');mu.data_type='RGBA';mu.blend_type='MULTIPLY';mu.inputs[0].default_value=1;L(a.outputs[0],mu.inputs[6]);L(cr.outputs[0],mu.inputs[7]);L(mu.outputs[2],e.inputs[0]);e.inputs[1].default_value=1.
             q=N('ShaderNodeMixShader');al=N('ShaderNodeMath');al.operation='MULTIPLY';L(a.outputs[1],al.inputs[0]);al.inputs[1].default_value=.86;L(al.outputs[0],q.inputs[0]);L(T.outputs[0],q.inputs[1]);L(e.outputs[0],q.inputs[2]);out=haze(t,q.outputs[0],True)
         o=N('ShaderNodeOutputMaterial');L(out,o.inputs[0]);return m
     SM={k:smat(k) for k in('fire','smoke')};SP=[]
@@ -66,6 +66,8 @@ if FIRE:                                            # 날리는 불티
             c=(p+rg.normal(size=3)*[wd*.7,wd*.7,0]+[0,0,h*rg.uniform(.3,2.4)])*F;d=rg.normal(size=3)*[1,1,.6]+[0,0,.9];d/=np.linalg.norm(d);l=rg.uniform(.015,.075);k=rg.uniform(.0022,.0055);sd=np.cross(d,rg.normal(size=3));sd/=np.linalg.norm(sd);n=len(ve);ve+=[tuple(c-d*l),tuple(c+sd*k),tuple(c+d*l),tuple(c-sd*k)];fa.append((n,n+1,n+2,n+3))
     me=bpy.data.meshes.new('em');me.from_pydata(ve,[],fa);m=bpy.data.materials.new('em');m.use_nodes=True;b=m.node_tree.nodes['Principled BSDF'];b.inputs['Base Color'].default_value=(0,0,0,1);b.inputs['Emission Color'].default_value=(1,.26,.03,1);b.inputs['Emission Strength'].default_value=9;me.materials.append(m);ob=bpy.data.objects.new('em',me);ob.visible_diffuse=ob.visible_shadow=False;sc.collection.objects.link(ob)
 sc.cycles.transparent_max_bounces=48
+if AFTER:                                           # 흐린 겨울 아침
+    w.node_tree.nodes.clear();N=w.node_tree.nodes.new;L=w.node_tree.links.new;b=N('ShaderNodeBackground');b.inputs[0].default_value=(.52,.57,.64,1);b.inputs[1].default_value=.62;o=N('ShaderNodeOutputWorld');L(b.outputs[0],o.inputs[0]);s.energy=.9;s.color=(.92,.96,1.);s.angle=.6
 sc.render.engine='CYCLES';sc.cycles.samples=int(args[1]) if len(args)>1 else 40;sc.cycles.use_denoising=True;sc.cycles.max_bounces=3;sc.cycles.diffuse_bounces=2;sc.cycles.glossy_bounces=1;sc.cycles.sample_clamp_indirect=2;sc.render.threads_mode='AUTO';sc.render.use_persistent_data=True
 W=int(args[2]) if len(args)>2 else 960;sc.render.resolution_x=W;sc.render.resolution_y=W*9//16;sc.view_settings.view_transform='Filmic' if FIRE else 'AgX';sc.view_settings.look='Medium High Contrast' if FIRE else 'None';sc.view_settings.exposure=float(args[3]) if len(args)>3 else 1.6;sc.render.image_settings.file_format='JPEG'
 cam=bpy.data.cameras.new('c');cam.angle=math.radians(84);co=bpy.data.objects.new('c',cam);sc.collection.objects.link(co);sc.camera=co;cam.clip_end=500
@@ -73,4 +75,4 @@ for v in args[0].split(','):
     a,b=[np.array(q,float)*F for q in views[v]];co.location=a;co.rotation_euler=mathutils.Vector(b-a).to_track_quat('-Z','Y').to_euler()
     if FIRE:
         for ob in SP: ob.hide_render=(ob.location-co.location).length<2.6;d=ob.location-co.location;ob.rotation_euler=(0,0,math.atan2(d.y,d.x)-math.pi/2)
-    sc.render.filepath=f"/home/claude/scene/{'fv' if FIRE else 'pv'}_{v}.jpg";bpy.ops.render.render(write_still=True);print('done',v,flush=True)
+    sc.render.filepath=f"/home/claude/scene/{'av' if AFTER else 'fv' if FIRE else 'pv'}_{v}.jpg";bpy.ops.render.render(write_still=True);print('done',v,flush=True)

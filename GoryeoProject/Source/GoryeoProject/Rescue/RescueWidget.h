@@ -50,8 +50,8 @@ public:
 	void ShowSpeech(const FText& SpeakerName, const FText& LineText, float Seconds);
 	void HideSpeech();
 
-	/** 짙은 연기가 화면을 훑고 지나가게 한다. (0~1) */
-	void SetGust(float NewGust) { Gust = NewGust; }
+	/** 짙은 연기 덩어리가 옆에서 밀려와 화면을 덮게 한다. 끄면 남은 연기가 지나가며 걷힌다. */
+	void SetGust(bool bNewGust) { bGustWanted = bNewGust; }
 
 	/** 그림을 주면 글 위에 함께 보인다. */
 	void ShowNote(const FText& Title, const FText& Body, float Seconds, UTexture2D* Picture = nullptr);
@@ -83,12 +83,21 @@ private:
 	void BuildPaperView(UCanvasPanel* RootCanvas);
 	void UpdatePaper(float DeltaTime);
 	void UpdateMarks(float DeltaTime);
+	void BuildSmokePuffs(UCanvasPanel* RootCanvas);
+	void UpdateSmokePuffs(const FVector2D& ScreenSize, float DeltaTime);
 
 	UTextBlock* MakeText(int32 FontSize, const FLinearColor& TextColor, FName Typeface = TEXT("Regular"));
 	UBorder* MakePanel(UTextBlock*& OutTitle, UTextBlock*& OutBody);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UBorder> SmokeCover;
+
+	/** 바람에 밀려 지나가는 연기 덩어리 */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UImage>> SmokePuffs;
+
+	/** 덩어리마다 화면을 지나온 정도. 0보다 작으면 아직 오지 않았고, 1이 넘으면 지나갔다. */
+	TArray<float> PuffProgress;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCanvasPanel> MarkLayer;
@@ -163,5 +172,9 @@ private:
 	float NoteTimeLeft = 0.0f;
 	float ShownSmoke = 0.0f;
 	float WantedSmoke = 0.0f;
+	/** 돌풍이 화면을 덮은 정도 (0~1) */
 	float Gust = 0.0f;
+	/** 연기가 흐르는 빠르기. 처음 밀려올 때 가장 빠르다. */
+	float GustSpeed = 0.0f;
+	bool bGustWanted = false;
 };

@@ -4,6 +4,7 @@ TINT={}
 def T(n,tex,tint,rough=1,bump=1): TINT[n]=(tex,tint,rough,bump);return n
 T('robe_crimson','silk',(.42,.040,.065),1.55);T('cloak_crimson','hemp',(.46,.040,.060));T('robe_undyed','hemp',(1.02,.93,.78));T('robe_white','hemp',(1.28,1.25,1.18));T('robe_ochre','hemp',(.78,.55,.34));T('robe_green','hemp',(.40,.47,.31));T('robe_skirt','hemp',(.62,.60,.62));T('cord_dark','hemp',(.16,.13,.12))
 T('armor_steel','steel',(.62,.64,.68));T('armor_dark','steel',(.34,.35,.38));T('brass','steel',(1.5,1.05,.48),.85);T('leather_red','leather',(.42,.075,.065));T('leather_black','leather',(.10,.09,.09));T('cord_red','hemp',(.60,.06,.06));T('hat_black','hemp',(.075,.07,.07),.8)
+T('paper_old','hanji',(.62,.54,.42));T('paper_burnt','char',(1.,.95,.9))
 T('robe_indigo','hemp',(.20,.25,.38));T('robe_madder','hemp',(.46,.23,.17));T('robe_ash','hemp',(.50,.45,.39));T('robe_grey','hemp',(.80,.79,.77));T('teeth','hanji',(.80,.72,.58),.75);T('hair','hair',(.040,.033,.030),.95);T('hair2','hair',(.040,.033,.030),.95);T('hairwhite','hair',(.95,.93,.90),1.05);T('plume','hair',(.62,.035,.045))
 class Kit:
     def __init__(s): s.p={}

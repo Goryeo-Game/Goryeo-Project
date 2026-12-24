@@ -2,6 +2,7 @@
 import struct,pickle,sys,os,re,ast,zlib
 import numpy as np
 from faces_names import SHORT
+SHORT=dict(SHORT,GranaryKeeperAfter='keeperafter')      # 불이 꺼진 뒤 잿더미 앞에 앉은 창고지기 (seated.py)
 def fstr(s): b=s.encode()+b'\0';return struct.pack('<i',len(b))+b
 def arr(a,t='<f4',w=1): a=np.ascontiguousarray(a,t);return struct.pack('<i',a.size//w)+a.tobytes()
 q=lambda a,k: np.round(np.asarray(a,float)*k)/k            # 뜻 없는 끝자리를 버려 작게 눌리게 한다

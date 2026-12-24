@@ -35,9 +35,6 @@ public:
 	/** 발밑의 바닥이나 계단에 높이를 맞춘다. */
 	void StandOnFloor(float DeltaTime, const AActor* IgnoredActor);
 
-	/** 다른 자리로 곧바로 옮겨 목표 쪽을 보게 한다. */
-	void PlaceAt(const FVector& NewLocation, const FVector& Target);
-
 	virtual void Tick(float DeltaTime) override;
 
 private:

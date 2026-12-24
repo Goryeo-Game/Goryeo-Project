@@ -40,6 +40,7 @@ namespace PlaceMaterials
 	const FName NextFrameParameter(TEXT("NextFrame"));
 	const FName PhaseParameter(TEXT("Phase"));
 	const FName SpeedParameter(TEXT("Speed"));
+	const FName DaylightParameter(TEXT("Daylight"));
 	const FName FaceMotionParameter(TEXT("FaceMotion"));
 	const FName HeadMotionParameter(TEXT("HeadMotion"));
 	const FName BodyMotionParameter(TEXT("BodyMotion"));
@@ -397,10 +398,14 @@ namespace PlaceMaterials
 
 		// 연기의 아래쪽은 불빛을 받아 붉고, 위로 갈수록 검다.
 		UMaterialExpressionCustom* GlowColor = AddCustom(Material, CMOT_Float3, bSmoke
-			? TEXT("return SpriteColor.rgb * lerp(float3(0.17, 0.058, 0.021), float3(0.017, 0.012, 0.0115), saturate((1.0 - SheetUV.y) / 0.75));")
+			? TEXT("float3 FireLit = lerp(float3(0.17, 0.058, 0.021), float3(0.017, 0.012, 0.0115), saturate((1.0 - SheetUV.y) / 0.75)); return SpriteColor.rgb * lerp(FireLit, float3(0.46, 0.49, 0.53), Daylight);")
 			: TEXT("return SpriteColor.rgb * 2.0;"));
 		AddCustomInput(GlowColor, TEXT("SpriteColor"), 0, Blended);
 		AddCustomInput(GlowColor, TEXT("SheetUV"), 0, SheetUV);
+		if (bSmoke)
+		{
+			AddCustomInput(GlowColor, TEXT("Daylight"), 0, AddScalar(Material, DaylightParameter, 0.0f));
+		}
 
 		// 눈앞에 닿은 그림이 화면을 덮지 않게 가까울수록 옅어진다.
 		UMaterialExpressionCustom* Opacity = AddCustom(Material, CMOT_Float1, bSmoke
@@ -451,6 +456,7 @@ namespace PlaceMaterials
 			Instance->SetTextureParameterValue(FrameParameter, Book);
 			Instance->SetTextureParameterValue(NextFrameParameter, Book);
 			Instance->SetScalarParameterValue(PhaseParameter, Sprite.Phase);
+			Instance->SetScalarParameterValue(DaylightParameter, Sprite.bDaylight ? 1.0f : 0.0f);
 			Instance->SetScalarParameterValue(SpeedParameter, FMath::Clamp(NaturalSpeed, 7.0f, 30.0f));
 			return Instance;
 		}
@@ -491,8 +497,9 @@ namespace PlaceMaterials
 			Instance->SetScalarParameterValue(EmissiveParameter, Surface.Emissive);
 			Instance->SetScalarParameterValue(BumpParameter, Surface.Bump);
 			Instance->SetScalarParameterValue(MetallicParameter, Surface.Metallic);
-			// 마른 먹은 빛을 거의 되비치지 않아 불빛 아래에서도 검게 남는다.
-			Instance->SetScalarParameterValue(SpecularParameter, Surface.Name == TEXT("ink") ? 0.06f : 0.5f);
+			// 마른 먹과 숯은 빛을 거의 되비치지 않아 불빛 아래에서도 검게 남는다.
+			const bool bDrawnMark = Surface.Name == TEXT("ink") || Surface.Name == TEXT("charcoal");
+			Instance->SetScalarParameterValue(SpecularParameter, bDrawnMark ? 0.06f : 0.5f);
 			return Instance;
 		}
 #endif

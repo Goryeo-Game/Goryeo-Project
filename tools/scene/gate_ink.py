@@ -3,6 +3,7 @@ import numpy as np,cv2,mapbox_earcut as ec
 from PIL import Image,ImageDraw,ImageFont
 from papers import noise,ss
 from geo import Mesh
+LIFT=-2.57                                                 # 문 널빤지의 겉면(-2.5) 바로 위. 띄우면 그림자와 어긋나 글자가 겹쳐 보인다
 PX=40                                                      # 1cm를 몇 점으로 그리는지
 FONT='fonts/NanumBrushScript-Regular.ttf'
 # 이름은 게임 코드(GateStoryComponent.cpp)에서 찾는 이름과 같다. 숫자는 문의 몇 번째 널빤지에 쓰는지
@@ -49,6 +50,22 @@ def hand(seed=5):
     # 눌렀다 떼면서 아래로 조금 밀린 자국과 흐른 먹
     for cx,cy,l in((1.9,.5,1.9),(-1.9,.6,1.0)): a=np.maximum(a,ss(.0,.35,1-abs(x-cx-.03*np.sin(y*4))/(.045+.03*(y<cy-l+.25)))*(y<cy)*(y>cy-l))
     return dry(a,seed+20,1.25)
+# 돌이가 숯으로 쓴 글자. 획을 하나하나 점으로 적었다 (x는 오른쪽, y는 아래, 한 글자가 1). 두 번째 글자는 배운 획 가운데 하나를 빠뜨렸다
+CHILD={'stone':[[(.10,.13),(.52,.10),(.93,.15)],[(.50,.14),(.40,.42),(.22,.68),(.03,.86)],[(.36,.55),(.35,.78),(.38,.97)],[(.36,.56),(.62,.51),(.88,.54),(.87,.75),(.83,.95)],[(.39,.91),(.62,.93),(.86,.89)]],            # 石
+ 'home':[[(.50,.00),(.54,.10)],[(.12,.17),(.09,.31)],[(.13,.19),(.50,.15),(.91,.19),(.84,.31)],[(.25,.36),(.52,.33),(.78,.35)],[(.50,.36),(.36,.48),(.16,.58)],[(.41,.46),(.56,.60),(.58,.82),(.47,.98),(.38,.90)],[(.47,.56),(.30,.70),(.10,.79)],[(.80,.46),(.70,.55),(.58,.60)],[(.60,.60),(.74,.80),(.97,.93)]],     # 家에서 삐침 하나가 빠졌다
+ 'live':[[(.27,.06),(.20,.24),(.08,.40)],[(.22,.26),(.52,.23),(.84,.27)],[(.52,.02),(.50,.45),(.53,.93)],[(.05,.95),(.50,.91),(.96,.96)]],                                                    # 生에서 가운데 가로획이 빠졌다
+ 'go':[[(.22,.20),(.50,.17),(.80,.21)],[(.51,.02),(.49,.22),(.51,.43)],[(.04,.46),(.50,.42),(.97,.47)],[(.46,.47),(.33,.68),(.19,.88),(.50,.85),(.77,.80)]]}                                   # 去에서 마지막 점이 빠졌다
+def childish(strokes,size,seed):
+    '''어린 손이 숯으로 그은 글자. 획마다 한 번씩만 긋고, 굵기와 짙기가 고르지 않다.'''
+    r=np.random.default_rng(seed);W=int(size*1.3*PX);m=np.zeros((W,W),'f4')
+    for st in strokes:
+        q=np.array(st,float)+r.normal(size=(len(st),2))*.016;t=np.linspace(0,1,90);k=np.linspace(0,1,len(q));c=np.stack([np.interp(t,k,q[:,0]),np.interp(t,k,q[:,1])],1);c=np.pad(c,((6,6),(0,0)),'edge');f=np.hanning(13);f/=f.sum();c=np.stack([np.convolve(c[:,j],f,'valid') for j in(0,1)],1)
+        p=(c*size+size*.15)*PX;w=np.interp(np.linspace(0,1,len(p)),np.linspace(0,1,6),r.uniform(.46,.68,6))*PX;w[:4]*=.8;w[-8:]*=np.linspace(1,.55,8)
+        for a,b,ww in zip(p[:-1],p[1:],w): cv2.line(m,tuple(np.round(a*8).astype(int)),tuple(np.round(b*8).astype(int)),1.,max(1,int(ww)),cv2.LINE_AA,3)
+    n=noise(W,W,6,seed+5,3);g=noise(W,W,40,seed+6,2);return dry(m*(1-.62*np.clip(n*.7+g*.25-.62,0,1)),seed+8,.8)
+def child_letters(S,Q,pw):
+    '''손바닥 자국 아래. 石을 먼저 쓰고, 왼쪽 널빤지에 하나를 더 썼다. 어느 글자를 배웠는지에 따라 게임에서 하나만 보인다.'''
+    for name,x,z,size,tilt in(('stone',pw*4.47,29.,11.4,-5),('home',pw*5.47,27.5,10.8,4),('live',pw*5.47,27.5,10.8,4),('go',pw*5.47,27.5,10.8,4)): n=f'prop_letter_{name}';S.proto(n,'charcoal',flat(childish(CHILD[name],size,sum(map(ord,name))),.6,14));S.nosh.add(n);S.put(n,Q.p(x,LIFT-.01,z),Q.R@Ry_(tilt))
 def build(S,Q,pw,rows=((160.,109.),(99.,50.)),size=7.7):
     """Q는 문짝의 틀, pw는 널빤지 하나의 너비. 글자마다 따로 만들어 쓰는 차례대로 나타나게 한다."""
     R=Q.R;n=0;tall=lambda w:sum(1. if c!=' ' else .42 for c in w)
@@ -58,8 +75,8 @@ def build(S,Q,pw,rows=((160.,109.),(99.,50.)),size=7.7):
             sz=min(size,(z0-z1)/max(tall(text),1));z=z0-(3. if z0>120 and len(text)<4 else 0)
             for c in text:
                 if c==' ': z-=sz*.42;continue
-                p=f'prop_gate_{name}_{i}';m=flat(glyph(c,sz,100*k+i*3+len(text)));S.proto(p,'ink',m);S.put(p,Q.p(pw*(k+.5)+rr.normal()*.4,-2.82,z-sz/2),R);z-=sz;i+=1;n+=sum(len(f) for f in m.f)
-    m=flat(hand(),.6);S.proto('prop_gate_hand','ink',m);S.put('prop_gate_hand',Q.p(pw*4.92,-2.86,136),R@Ry_(4));n+=sum(len(f) for f in m.f);print('대문 글씨 삼각형',n)
+                p=f'prop_gate_{name}_{i}';m=flat(glyph(c,sz,100*k+i*3+len(text)));S.proto(p,'ink',m);S.nosh.add(p);S.put(p,Q.p(pw*(k+.5)+rr.normal()*.4,LIFT,z-sz/2),R);z-=sz;i+=1;n+=sum(len(f) for f in m.f)
+    m=flat(hand(),.6);S.proto('prop_gate_hand','ink',m);S.nosh.add('prop_gate_hand');S.put('prop_gate_hand',Q.p(pw*4.92,LIFT-.01,136),R@Ry_(4));n+=sum(len(f) for f in m.f);print('대문 글씨 삼각형',n)
 def Ry_(d): c,s=np.cos(np.radians(d)),np.sin(np.radians(d));return np.array([[c,0,s],[0,1,0],[-s,0,c]])
 if __name__=='__main__':
     a=hand();cv2.imwrite('hand.png',255-(np.clip(a,0,1)*225).astype('u1'));g=np.hstack([glyph(c,5,i*3) for i,c in enumerate('바우야등불')]);cv2.imwrite('glyph.png',255-(np.clip(g,0,1)*225).astype('u1'))

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/TimerHandle.h"
 #include "GameFramework/Actor.h"
+#include "Story/LowStance.h"
 #include "Rescue/GaegyeongRescue.h"
 #include "RescueMissionActor.generated.h"
 
@@ -31,6 +32,9 @@ public:
 	ARescueMissionActor();
 
 	void Begin(AStoryPlaceActor* NewPlace, AGoryeoProjectCharacter* NewCharacter);
+
+	/** 골목을 빠져나와 날이 밝기를 기다릴 때 */
+	FSimpleDelegate OnMissionOver;
 
 	virtual void Tick(float DeltaTime) override;
 
@@ -101,8 +105,8 @@ private:
 		/** 이야기 장면의 일. Index는 EAlleyStoryAction이다. */
 		Story,
 		Leave,
-		/** 골목을 빠져나온 뒤 책을 펼친다 */
-		OpenBook
+		/** 골목을 빠져나온 뒤 날이 밝기를 기다린다 */
+		WaitForMorning
 	};
 
 	/** 지금 눈앞에서 할 수 있는 일 */
@@ -126,7 +130,6 @@ private:
 	bool UpdateStoryKeys(bool bKeyDown, float DeltaTime);
 
 	void UpdateBreath(float DeltaTime);
-	void UpdateStance(float DeltaTime);
 	void UpdateTrail();
 	void UpdateBeams(float DeltaTime);
 	void UpdateNeighbors(float DeltaTime);
@@ -196,10 +199,7 @@ private:
 	float CoughTimeLeft = 0.0f;
 	int32 CoughIndex = 0;
 
-	/** 몸을 낮춘 정도 (0~1) */
-	float LowAmount = 0.0f;
-	double StandingMeshHeight = 0.0;
-	float StandingSpeed = 330.0f;
+	FLowStance LowStance;
 
 	FAction HeldAction;
 	float HeldSeconds = 0.0f;

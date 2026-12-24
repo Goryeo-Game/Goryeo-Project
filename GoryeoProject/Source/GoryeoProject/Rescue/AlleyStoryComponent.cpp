@@ -103,7 +103,6 @@ void UAlleyStoryComponent::UpdateStory(float DeltaTime, bool bCanStart, bool bQu
 	LineTimeLeft = FMath::Max(LineTimeLeft - DeltaTime, 0.0f);
 	UpdateScene(DeltaTime);
 	UpdateView(DeltaTime);
-	UpdateGust(DeltaTime);
 
 	const bool bMayStart = bCanStart && !bHoldingTime;
 	const bool bMaySpeak = bMayStart && bQuiet && !IsTalking();
@@ -371,14 +370,16 @@ void UAlleyStoryComponent::FinishWriting()
 		Wait.Move = WalkPath(Child, { GetMark(TEXT("Gate_ChildNear")), GetMark(TEXT("Gate_Child")) }, AlleyStorySettings::ChildWalkSpeed, Door);
 	}
 	{
-		// 돌이가 무엇을 하는지는 보이지 않는다. 소리만 조금 들린다.
+		// 연기 사이로 돌이의 뒷모습만 어렴풋이 비친다. 무엇을 하는지는 소리로만 들린다.
 		FBeat& Hide = Scene.AddDefaulted_GetRef();
-		Hide.Seconds = 1.3f;
+		Hide.Seconds = 2.4f;
 		Hide.OnStart = [this]()
 		{
-			WantedGust = 1.0f;
+			StoryWidget->SetGust(true);
+			StoryWidget->ShowNote(FText::GetEmpty(), LOCTEXT("Gust", "바람이 돌아 연기가 대문 앞을 덮쳤다."), 4.0f);
 			if (UStorySoundSubsystem* Sounds = GetSounds())
 			{
+				Sounds->PlayEffect(TEXT("Gust"), 0.9f);
 				Sounds->PlayEffect(TEXT("Cough_2"), 0.7f);
 			}
 		};
@@ -396,13 +397,15 @@ void UAlleyStoryComponent::FinishWriting()
 		};
 	}
 	{
+		// 연기가 걷히기 전에 할머니 곁으로 돌아간다.
+		FBeat& Return = Scene.AddDefaulted_GetRef();
+		Return.Seconds = 1.0f;
+		Return.Move = WalkPath(Child, { GetMark(TEXT("Gate_Wait")) }, AlleyStorySettings::ChildWalkSpeed, GetPlayerLocation());
+	}
+	{
 		FBeat& Clear = Scene.AddDefaulted_GetRef();
-		Clear.Seconds = 1.4f;
-		Clear.OnStart = [this]()
-		{
-			Child->PlaceAt(GetMark(TEXT("Gate_Wait")), GetPlayerLocation());
-			WantedGust = 0.0f;
-		};
+		Clear.Seconds = 2.2f;
+		Clear.OnStart = [this]() { StoryWidget->SetGust(false); };
 	}
 	if (Knows(TEXT("OpenGateGrandmother.Shoes")))
 	{
@@ -691,12 +694,6 @@ void UAlleyStoryComponent::UpdateView(float DeltaTime)
 	Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
 	const FRotator WantedRotation = (ViewTarget - ViewLocation).Rotation();
 	Controller->SetControlRotation(FMath::RInterpTo(Controller->GetControlRotation(), WantedRotation, DeltaTime, 4.5f));
-}
-
-void UAlleyStoryComponent::UpdateGust(float DeltaTime)
-{
-	Gust = FMath::FInterpConstantTo(Gust, WantedGust, DeltaTime, WantedGust > Gust ? 1.1f : 0.8f);
-	StoryWidget->SetGust(FMath::SmoothStep(0.0f, 1.0f, Gust));
 }
 
 void UAlleyStoryComponent::FadeView(bool bToBlack, float Seconds) const

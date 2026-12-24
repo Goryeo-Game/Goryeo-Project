@@ -133,7 +133,6 @@ private:
 	void UpdateKeeper(float DeltaTime, bool bCanStart, bool bQuiet);
 	void UpdateChild(float DeltaTime);
 	void UpdateView(float DeltaTime);
-	void UpdateGust(float DeltaTime);
 
 	/** 말 한 마디를 들려주고 걸리는 시간을 돌려준다. 이름을 주면 그 이름으로 보인다. */
 	float Say(FName LineId, const FText& ShownName = FText::GetEmpty());
@@ -200,8 +199,4 @@ private:
 
 	FVector ViewTarget = FVector::ZeroVector;
 	float ViewTimeLeft = 0.0f;
-
-	/** 골목을 훑고 지나가는 짙은 연기 (0~1) */
-	float Gust = 0.0f;
-	float WantedGust = 0.0f;
 };

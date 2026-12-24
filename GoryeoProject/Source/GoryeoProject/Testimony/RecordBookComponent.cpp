@@ -87,7 +87,10 @@ void URecordBookComponent::RememberWitnesses()
 	TArray<FWitnessTestimony> WitnessesHere;
 	for (TActorIterator<AWitnessActor> It(GetWorld()); It; ++It)
 	{
-		WitnessesHere.Add(It->GetTestimony());
+		if (It->GetTestimony().bForRecord)
+		{
+			WitnessesHere.Add(It->GetTestimony());
+		}
 	}
 	// 불타는 골목처럼 증언자가 없는 곳에서는 전에 만난 사람들을 그대로 둔다.
 	if (!bSealed && !WitnessesHere.IsEmpty())

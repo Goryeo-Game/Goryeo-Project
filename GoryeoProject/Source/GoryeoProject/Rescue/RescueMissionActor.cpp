@@ -1,7 +1,6 @@
 ﻿#include "Rescue/RescueMissionActor.h"
 #include "Blueprint/UserWidget.h"
 #include "Camera/PlayerCameraManager.h"
-#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -38,8 +37,6 @@ namespace RescueSettings
 	/** 몸을 낮추면 연기를 이만큼만 마신다. */
 	constexpr float LowBreathScale = 0.25f;
 	constexpr float BreathRecoverSeconds = 5.0f;
-	constexpr double LowHeightDrop = 72.0;
-	constexpr float LowSpeedScale = 0.55f;
 
 	/** 쓰러졌다 깨어나는 사이에 흐른 시간 */
 	constexpr float CollapseCostSeconds = 50.0f;
@@ -54,8 +51,6 @@ namespace RescueSettings
 
 	const FKey ActKey = EKeys::E;
 	const FKey ActPadKey = EKeys::Gamepad_FaceButton_Left;
-	const FKey LowKey = EKeys::C;
-	const FKey LowPadKey = EKeys::Gamepad_RightThumbstick;
 }
 
 ARescueMissionActor::ARescueMissionActor()
@@ -74,8 +69,7 @@ void ARescueMissionActor::Begin(AStoryPlaceActor* NewPlace, AGoryeoProjectCharac
 	}
 	Listener = Character->FindComponentByClass<UTestimonyListenerComponent>();
 	RecordBook = Character->FindComponentByClass<URecordBookComponent>();
-	StandingMeshHeight = Character->GetFirstPersonMesh()->GetRelativeLocation().Z;
-	StandingSpeed = Character->GetCharacterMovement()->MaxWalkSpeed;
+	LowStance.Begin(Character);
 	SafeTransform = Character->GetActorTransform();
 
 	FTransform Mark;
@@ -198,10 +192,7 @@ void ARescueMissionActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	if (IsValid(Character))
 	{
-		FVector MeshLocation = Character->GetFirstPersonMesh()->GetRelativeLocation();
-		MeshLocation.Z = StandingMeshHeight;
-		Character->GetFirstPersonMesh()->SetRelativeLocation(MeshLocation);
-		Character->GetCharacterMovement()->MaxWalkSpeed = StandingSpeed;
+		LowStance.End();
 		if (APlayerController* Controller = GetController(); Controller && bCollapsed)
 		{
 			Controller->SetIgnoreMoveInput(false);
@@ -249,7 +240,7 @@ void ARescueMissionActor::Tick(float DeltaTime)
 		return;
 	}
 
-	UpdateStance(DeltaTime);
+	LowStance.Update(DeltaTime);
 	if (!Story->IsHoldingTime())
 	{
 		if (!bFinished)
@@ -263,26 +254,12 @@ void ARescueMissionActor::Tick(float DeltaTime)
 	UpdateAction(DeltaTime);
 }
 
-void ARescueMissionActor::UpdateStance(float DeltaTime)
-{
-	const APlayerController* Controller = GetController();
-	const bool bWantsLow = Controller->IsInputKeyDown(RescueSettings::LowKey) || Controller->IsInputKeyDown(RescueSettings::LowPadKey);
-	LowAmount = FMath::FInterpConstantTo(LowAmount, bWantsLow ? 1.0f : 0.0f, DeltaTime, 4.0f);
-
-	// 카메라가 이 메시에 붙어 있다. 메시는 보이지 않으므로 통째로 내린다.
-	USkeletalMeshComponent* Mesh = Character->GetFirstPersonMesh();
-	FVector MeshLocation = Mesh->GetRelativeLocation();
-	MeshLocation.Z = StandingMeshHeight - RescueSettings::LowHeightDrop * FMath::SmoothStep(0.0f, 1.0f, LowAmount);
-	Mesh->SetRelativeLocation(MeshLocation);
-	Character->GetCharacterMovement()->MaxWalkSpeed = StandingSpeed * FMath::Lerp(1.0f, RescueSettings::LowSpeedScale, LowAmount);
-}
-
 void ARescueMissionActor::UpdateBreath(float DeltaTime)
 {
 	using namespace RescueSettings;
 
 	const float Density = Place->GetSmokeDensity(Character->GetActorLocation());
-	const float Inhaled = Density * FMath::Lerp(1.0f, LowBreathScale, LowAmount);
+	const float Inhaled = Density * FMath::Lerp(1.0f, LowBreathScale, LowStance.GetAmount());
 	if (Density > 0.05f)
 	{
 		Breath -= Inhaled * DeltaTime / StandingBreathSeconds;
@@ -594,11 +571,8 @@ ARescueMissionActor::FAction ARescueMissionActor::FindAction() const
 	FAction BestAction;
 	if (bFinished)
 	{
-		if (RecordBook && RecordBook->HasPeople() && !RecordBook->IsSealed())
-		{
-			BestAction.Kind = EActionKind::OpenBook;
-			BestAction.Index = 0;
-		}
+		BestAction.Kind = EActionKind::WaitForMorning;
+		BestAction.Index = 0;
 		return BestAction;
 	}
 	double BestAttention = 0.0;
@@ -697,8 +671,8 @@ FText ARescueMissionActor::GetActionPrompt(const FAction& Action) const
 		return CountNeighbors(ENeighborState::Calling) > 0
 			? LOCTEXT("LeaveEarly", "[E] 골목을 떠난다 · 아직 부르는 소리가 들린다")
 			: LOCTEXT("Leave", "[E] 골목을 떠난다");
-	case EActionKind::OpenBook:
-		return LOCTEXT("OpenBook", "[E] 기록책을 펼쳐 두 사람의 이야기를 남긴다");
+	case EActionKind::WaitForMorning:
+		return LOCTEXT("WaitForMorning", "[E] 날이 밝기를 기다린다");
 	default:
 		return FText::GetEmpty();
 	}
@@ -908,9 +882,9 @@ void ARescueMissionActor::DoAction(const FAction& Action)
 		}
 		break;
 
-	case EActionKind::OpenBook:
-		RecordBook->OpenBook();
-		break;
+	case EActionKind::WaitForMorning:
+		OnMissionOver.ExecuteIfBound();
+		return;
 
 	default:
 		break;
@@ -941,18 +915,12 @@ void ARescueMissionActor::StartReading(int32 PaperIndex)
 
 void ARescueMissionActor::UpdateReading()
 {
+	// 키마다 따로 살펴, 마우스 버튼이 눌린 채로 남아 있어도 다른 키로 닫을 수 있게 한다.
 	const APlayerController* Controller = GetController();
-	const bool bKeyDown = Controller->IsInputKeyDown(RescueSettings::ActKey) || Controller->IsInputKeyDown(RescueSettings::ActPadKey)
-		|| Controller->IsInputKeyDown(EKeys::LeftMouseButton) || Controller->IsInputKeyDown(EKeys::Enter);
-	if (!bKeyDown)
-	{
-		// 글을 주울 때 누른 키를 뗀 뒤에야 닫을 수 있다.
-		bWaitingForRelease = false;
-		return;
-	}
-
+	const bool bPressed = Controller->WasInputKeyJustPressed(RescueSettings::ActKey) || Controller->WasInputKeyJustPressed(RescueSettings::ActPadKey)
+		|| Controller->WasInputKeyJustPressed(EKeys::LeftMouseButton) || Controller->WasInputKeyJustPressed(EKeys::Enter);
 	constexpr double ShortestSeconds = 0.5;
-	if (!bWaitingForRelease && GetWorld()->GetRealTimeSeconds() - ReadingStartSeconds > ShortestSeconds)
+	if (bPressed && GetWorld()->GetRealTimeSeconds() - ReadingStartSeconds > ShortestSeconds)
 	{
 		bWaitingForRelease = true;
 		StopReading();
@@ -1018,10 +986,6 @@ void ARescueMissionActor::PushBeams(FBarrier& Barrier)
 void ARescueMissionActor::FinishMission()
 {
 	bFinished = true;
-	if (RecordBook)
-	{
-		RecordBook->AllowWriting();
-	}
 
 	// 문까지 따라온 사람은 함께 나간 것으로 친다.
 	TArray<FText> Notes;

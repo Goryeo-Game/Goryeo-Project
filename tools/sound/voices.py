@@ -6,6 +6,8 @@ SR=32000
 # 화자 번호, 빠르기, 높낮이(1보다 크면 높고 어리게), 떨림, 크기(dB)
 CAST={'JiChaemun':(6,.93,.97,0,-20),'OpenGateGrandmother':(4,.88,.95,.011,-21),'GranaryKeeper':(9,1.0,1.04,0,-22.5),'ChildLearningLetters':(1,.95,1.13,0,-21),
       'NeighborWoman':(3,1.03,1.02,0,-19),'NeighborYouth':(8,1.02,1.07,0,-19),'NeighborElder':(7,.90,.91,.012,-19.5)}
+CAST.update({k+'After':v for k,v in list(CAST.items()) if k in('GranaryKeeper','NeighborWoman','NeighborYouth','NeighborElder')})   # 불이 꺼진 뒤에 다시 만난 사람은 같은 목소리다
+CAST['GranaryKeeperAfter']=(9,.93,1.02,0,-22)                    # 지친 창고지기는 조금 느리고 낮게 말한다
 def lines(f):
     """목소리 파일 이름은 대사의 키와 같다: 인물_묶음_번호"""
     s=open(f,encoding='utf-8-sig').read();return re.findall(r'LOCTEXT\("((\w+?)_(\w+?)_(\d))",\s*"([^"]+)"\)',s)

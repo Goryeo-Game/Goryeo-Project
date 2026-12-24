@@ -8,7 +8,7 @@ ground(-420,5250,-262,262,34,0,'g0');ground(-1500,7600,-2300,-262,150,1,'g1',2);
 ground(7600,12500,-2300,-262,200,1,'g3',2);ground(7600,12500,262,2300,200,1,'g3',2)
 S.solid(A(5000,0,-51),(16000,6000,100))
 # ---------- 오른쪽
-if FIRE: BURN.update(h1=('fall',1.),h3=('fall',1.),bh1=('roof',1.25),bh2=('roof',1.1),bh4=('roof',1.4),bh5=('roof',1.2),h2=('roof',.8))
+if FIRE and not AFTER: BURN.update(h1=('fall',1.),h3=('fall',1.),bh1=('roof',1.25),bh2=('roof',1.1),bh4=('roof',1.4),bh5=('roof',1.2),h2=('roof',.8))
 fence((-380,250,0),(520,250,0),205,'tile','r0',1);gate((640,250,0),0,190,215,'tile','r0g',0,lamp=True)
 fence((760,250,0),(1890,250,0),200,'tile','r1',2);house((760,1050,0),0,900,210,235,'tile','bh1',5,lit=(1,));tree((1330,430,0),720,4)
 house((2260,452,0),0,640,165,205,'thatch','h1',4,lit=(0,),door=2,seed=11)
@@ -53,8 +53,9 @@ def granary(o,yaw,L,D,H,key):
     else: S.solid(F.p(0,20,(z0+H)/2+40),(L,2*D-10,z0+H+80),yaw)
     for k in range(3): S.solid(F.p(0,-D-52-26*k,(z0-24*k)/2),(120,27,z0-24*k),yaw)
     return F
-G=granary((2855,-650,0),180,620,175,205,'gran');pile('sacks',A(3190,-400,0));pile('sacks',A(2470,-470,0))
-for x,y,a in((3040,-352,70),(2700,-300,20),(3090,-300,140)): R=Rz(a)@Ry(90);S.put('sack',A(x,y,21),R);S.put('sackrope',A(x,y,21),R);S.solid(A(x,y,20),(80,50,40),a)
+G=(ruin_granary if AFTER else granary)((2855,-650,0),180,620,175,205,'gran')
+if not AFTER: pile('sacks',A(3190,-400,0));pile('sacks',A(2470,-470,0))
+for x,y,a in() if AFTER else ((3040,-352,70),(2700,-300,20),(3090,-300,140)): R=Rz(a)@Ry(90);S.put('sack',A(x,y,21),R);S.put('sackrope',A(x,y,21),R);S.solid(A(x,y,20),(80,50,40),a)
 for _ in range(34): S.put('litter',A(2855+rng.normal()*210,-350+rng.normal()*80,.8),R3(),rng.uniform(.8,1.5))
 # ---------- 할머니 집 마당
 for x,y,n in((1390,-560,'jarL'),(1455,-590,'jarL'),(1425,-510,'jarM'),(1500,-530,'jarM'),(1520,-610,'jarL'),(700,-720,'jarM')): S.put(n,A(x,y,0),R3(),rng.uniform(.92,1.08));S.put('lid',A(x,y,(89 if n=='jarL' else 53)),R3(),(1.0 if n=='jarL' else .72));S.solid(A(x,y,45),(60,60,90))
@@ -111,7 +112,7 @@ def npc_surfaces():
     for n,t,c,r,b in re.findall(r"T\('(\w+)','(\w+)',(\([^)]*\))(?:,([\d.]+))?(?:,([\d.]+))?\)",open('dress.py').read()):
         S.surface('n_'+n,t,ast.literal_eval(c),float(r or 1),0,0,.6 if t=='hemp' else 1.,metal=.85 if n.startswith('armor') or n=='brass' else 0)
 if os.environ.get('PEOPLE'): npc_surfaces();S.surface('n_eye','eye')
-CAST=(('OpenGateGrandmother',(1010,-160,0),65,'grandmother'),('ChildLearningLetters',(958,-128,0),40,'child'),('GranaryKeeper',(2985,-215,0),-125,'keeper')) if FIRE else (('JiChaemun',(830,55,0),180,'general'),('OpenGateGrandmother',(1010,-160,0),65,'grandmother'),('GranaryKeeper',(2975,-300,0),80,'keeper'),('ChildLearningLetters',(1640,140,0),-100,'child'))
+CAST=(('GranaryKeeperAfter',(2855,-392,0),90,'keeperafter'),('NeighborElderAfter',(4130,-104,0),168,'elder'),('NeighborYouthAfter',(3735,128,0),205,'youth'),('NeighborWomanAfter',(2085,-122,0),160,'woman')) if AFTER else (('OpenGateGrandmother',(1010,-160,0),65,'grandmother'),('ChildLearningLetters',(958,-128,0),40,'child'),('GranaryKeeper',(2985,-215,0),-125,'keeper')) if FIRE else (('JiChaemun',(830,55,0),180,'general'),('OpenGateGrandmother',(1010,-160,0),65,'grandmother'),('GranaryKeeper',(2975,-300,0),80,'keeper'),('ChildLearningLetters',(1640,140,0),-100,'child'))
 PEOPLE=bool(os.environ.get('PEOPLE'))                       # 미리보기에서만 사람을 장소에 함께 세운다. 게임은 People 폴더의 파일을 쓴다.
 for n,p,y,k in CAST:
     S.mark(n,p,y);F=Frame(p,y)
@@ -122,4 +123,4 @@ for n,p,y,k in CAST:
         S.chunk(sf,'npc_'+n).add(V@F.R.T+F.o,N@F.R.T,U,f)
 if not FIRE: walker(S);S.mark('Exit',(5130,0,0),0)                  # 골목 끝의 문. 밤을 마치는 자리다
 for i in range(0 if FIRE else 15): x=7350+i*110+rng.normal()*20;S.put('walker',A(x,rng.normal()*62,0),Rz(rng.normal()*8),rng.uniform(.94,1.04))
-if FIRE: exec(open('fire_layout.py').read())
+if FIRE: exec(open('after_layout.py' if AFTER else 'fire_layout.py').read())

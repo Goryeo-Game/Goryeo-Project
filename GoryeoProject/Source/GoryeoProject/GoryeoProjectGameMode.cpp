@@ -1,4 +1,4 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
+﻿// Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "GoryeoProjectGameMode.h"
 #include "Camera/PlayerCameraManager.h"
@@ -17,12 +17,16 @@
 #include "Rescue/RescueMissionActor.h"
 #include "Sound/StorySoundSubsystem.h"
 #include "Story/DepartureNightActor.h"
+#include "Story/MorningAfterActor.h"
+#include "Story/PassingDaysActor.h"
 #include "Testimony/GaegyeongWitnesses.h"
 #include "Testimony/RecordBookComponent.h"
 #include "Testimony/TestimonyListenerComponent.h"
 #include "Testimony/WitnessActor.h"
 #include "TimerManager.h"
 #include "World/StoryPlaceActor.h"
+
+#define LOCTEXT_NAMESPACE "GoryeoGameMode"
 
 AGoryeoProjectGameMode::AGoryeoProjectGameMode()
 {
@@ -78,7 +82,7 @@ void AGoryeoProjectGameMode::Tick(float DeltaSeconds)
 	}
 	if (PlayerController->WasInputKeyJustPressed(EKeys::P))
 	{
-		TravelToPlace(CurrentPlaceFile == StoryPlaceFile ? BurningPlaceFile : StoryPlaceFile);
+		TravelToPlace(CurrentPlaceFile == StoryPlaceFile ? BurningPlaceFile : CurrentPlaceFile == BurningPlaceFile ? MorningPlaceFile : StoryPlaceFile);
 	}
 }
 
@@ -88,7 +92,7 @@ void AGoryeoProjectGameMode::TravelToPlace(const FString& PlaceFile)
 	const APawn* PlayerPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
 	UTestimonyListenerComponent* Listener = PlayerPawn ? PlayerPawn->FindComponentByClass<UTestimonyListenerComponent>() : nullptr;
 	const URecordBookComponent* RecordBook = PlayerPawn ? PlayerPawn->FindComponentByClass<URecordBookComponent>() : nullptr;
-	if (!Listener || Listener->IsListening() || (IsValid(DepartureNight) && DepartureNight->IsNightOver()) || (RecordBook && RecordBook->IsOpen()) || GetWorldTimerManager().IsTimerActive(TravelTimer))
+	if (!Listener || Listener->IsListening() || IsValid(PassingDays) || (RecordBook && RecordBook->IsOpen()) || GetWorldTimerManager().IsTimerActive(TravelTimer))
 	{
 		return;
 	}
@@ -135,15 +139,84 @@ void AGoryeoProjectGameMode::FinishTravel()
 	}
 }
 
+void AGoryeoProjectGameMode::PassDays(const FPassingDaysScene& DaysScene, const FString& PlaceFile)
+{
+	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+	AGoryeoProjectCharacter* PlayerCharacter = PlayerController ? Cast<AGoryeoProjectCharacter>(PlayerController->GetPawn()) : nullptr;
+	if (!PlayerCharacter || IsValid(PassingDays))
+	{
+		return;
+	}
+
+	NextPlaceFile = PlaceFile;
+	PassingDays = GetWorld()->SpawnActor<APassingDaysActor>();
+	if (PassingDays)
+	{
+		PassingDays->OnDaysPassed.BindUObject(this, &AGoryeoProjectGameMode::OnDaysPassed);
+		PassingDays->Begin(PlayerCharacter, DaysScene);
+	}
+}
+
 void AGoryeoProjectGameMode::OnDaysPassed()
 {
 	APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
 	APawn* PlayerPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
-	if (PlayerPawn && !BuildStoryPlace(BurningPlaceFile, PlayerController, PlayerPawn))
+	if (!PlayerPawn)
 	{
-		UE_LOG(LogGoryeoProject, Error, TEXT("Could not build %s after the three days"), *BurningPlaceFile);
+		return;
+	}
+	if (NextPlaceFile.IsEmpty())
+	{
+		// the episode is over, start again from the first night
+		PlayerController->RestartLevel();
+		return;
+	}
+	if (!BuildStoryPlace(NextPlaceFile, PlayerController, PlayerPawn))
+	{
+		UE_LOG(LogGoryeoProject, Error, TEXT("Could not build %s"), *NextPlaceFile);
 		BuildStoryPlace(StoryPlaceFile, PlayerController, PlayerPawn);
 	}
+}
+
+void AGoryeoProjectGameMode::OnNightOver(const FPassingDaysScene& DaysScene)
+{
+	PassDays(DaysScene, BurningPlaceFile);
+}
+
+void AGoryeoProjectGameMode::OnFireOver()
+{
+	FStoryDay FourthDay;
+	FourthDay.DayName = LOCTEXT("Day_4_Name", "넷째 날");
+	FourthDay.Rows = { LOCTEXT("Day_4_Row_1", "밤새 타던 불이 저절로 꺼졌다. 골목으로 돌아갔다.") };
+	FPassingDaysScene DaysScene;
+	DaysScene.Days = { FourthDay };
+	PassDays(DaysScene, MorningPlaceFile);
+}
+
+void AGoryeoProjectGameMode::OnEpisodeOver()
+{
+	// what the chronicles say and what this game made up, side by side
+	FStoryDay Recorded;
+	Recorded.DayName = LOCTEXT("Ending_Recorded", "사료에 남은 일");
+	Recorded.Rows = {
+		LOCTEXT("Ending_Recorded_1", "1010년 음력 12월 28일 밤, 현종이 개경을 떠났다. 지채문이 곁을 지켰다."),
+		LOCTEXT("Ending_Recorded_2", "1011년 음력 1월 1일, 거란군이 개경에 들어와 궁궐과 민가를 불태웠다.") };
+	FStoryDay Imagined;
+	Imagined.DayName = LOCTEXT("Ending_Imagined", "지어낸 이야기");
+	Imagined.Rows = {
+		LOCTEXT("Ending_Imagined_1", "할머니와 돌이, 창고지기와 이웃들은 지어낸 사람이다. 지채문의 말도 지어냈다."),
+		LOCTEXT("Ending_Imagined_2", "그 골목에 정말로 살았던 사람들의 이름은, 전하지 않는다.") };
+	FStoryDay Closing;
+	Closing.DayName = LOCTEXT("Ending_Closing", "에피소드 1-1");
+	Closing.Rows = { LOCTEXT("Ending_Closing_1", "임금이 떠난 골목. 끝.") };
+
+	FPassingDaysScene DaysScene;
+	DaysScene.Days = { Recorded, Imagined, Closing };
+	DaysScene.CoverDelay = 0.6f;
+	DaysScene.CoverSeconds = 3.0f;
+	DaysScene.SecondsPerLetter = 0.075f;
+	DaysScene.bEnding = true;
+	PassDays(DaysScene, FString());
 }
 
 bool AGoryeoProjectGameMode::BuildStoryPlace(const FString& PlaceFile, APlayerController* PlayerController, APawn* PlayerPawn)
@@ -164,12 +237,16 @@ bool AGoryeoProjectGameMode::BuildStoryPlace(const FString& PlaceFile, APlayerCo
 		RescueMission->Destroy();
 	}
 	RescueMission = nullptr;
-	// the one that is showing the three days leaves by itself when the dark lifts
-	if (IsValid(DepartureNight) && !DepartureNight->IsNightOver())
+	if (IsValid(DepartureNight))
 	{
 		DepartureNight->Destroy();
 	}
 	DepartureNight = nullptr;
+	if (IsValid(MorningAfter))
+	{
+		MorningAfter->Destroy();
+	}
+	MorningAfter = nullptr;
 	if (CurrentPlace)
 	{
 		CurrentPlace->Destroy();
@@ -208,11 +285,11 @@ bool AGoryeoProjectGameMode::BuildStoryPlace(const FString& PlaceFile, APlayerCo
 
 	if (PlaceFile == StoryPlaceFile)
 	{
-		SpawnWitnesses(*StoryPlace);
+		SpawnWitnesses(*StoryPlace, GaegyeongWitnesses::GetNightOfDeparture());
 		DepartureNight = World->SpawnActor<ADepartureNightActor>();
 		if (DepartureNight)
 		{
-			DepartureNight->OnDaysPassed.BindUObject(this, &AGoryeoProjectGameMode::OnDaysPassed);
+			DepartureNight->OnNightOver.BindUObject(this, &AGoryeoProjectGameMode::OnNightOver);
 			DepartureNight->Begin(StoryPlace, Cast<AGoryeoProjectCharacter>(PlayerPawn), PlaceWitnesses.Num());
 		}
 	}
@@ -221,17 +298,29 @@ bool AGoryeoProjectGameMode::BuildStoryPlace(const FString& PlaceFile, APlayerCo
 		RescueMission = World->SpawnActor<ARescueMissionActor>();
 		if (RescueMission)
 		{
+			RescueMission->OnMissionOver.BindUObject(this, &AGoryeoProjectGameMode::OnFireOver);
 			RescueMission->Begin(StoryPlace, Cast<AGoryeoProjectCharacter>(PlayerPawn));
+		}
+	}
+	else if (PlaceFile == MorningPlaceFile)
+	{
+		const UTestimonyListenerComponent* Listener = PlayerPawn->FindComponentByClass<UTestimonyListenerComponent>();
+		SpawnWitnesses(*StoryPlace, GaegyeongWitnesses::GetMorningAfter(Listener ? Listener->GetKnowledge() : TSet<FName>()));
+		MorningAfter = World->SpawnActor<AMorningAfterActor>();
+		if (MorningAfter)
+		{
+			MorningAfter->OnEpisodeOver.BindUObject(this, &AGoryeoProjectGameMode::OnEpisodeOver);
+			MorningAfter->Begin(StoryPlace, Cast<AGoryeoProjectCharacter>(PlayerPawn));
 		}
 	}
 	return true;
 }
 
-void AGoryeoProjectGameMode::SpawnWitnesses(const AStoryPlaceActor& StoryPlace)
+void AGoryeoProjectGameMode::SpawnWitnesses(const AStoryPlaceActor& StoryPlace, const TArray<FWitnessTestimony>& Testimonies)
 {
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	for (const FWitnessTestimony& Testimony : GaegyeongWitnesses::GetNightOfDeparture())
+	for (const FWitnessTestimony& Testimony : Testimonies)
 	{
 		FTransform WitnessMark;
 		if (!StoryPlace.FindMark(Testimony.WitnessId.ToString(), WitnessMark))
@@ -297,3 +386,5 @@ void AGoryeoProjectGameMode::SpawnPrototypeWitnesses(const APawn* PlayerPawn)
 
 	UE_LOG(LogGoryeoProject, Log, TEXT("Spawned %d prototype witnesses"), Witnesses.Num());
 }
+
+#undef LOCTEXT_NAMESPACE

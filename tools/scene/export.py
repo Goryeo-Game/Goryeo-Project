@@ -27,11 +27,11 @@ for p,c,cd,r,fl,sh,sz in S.lights: o.append(struct.pack('<10fi',*p,*c,cd,r,fl,sz
 o.append(struct.pack('<i',len(S.marks)))
 for n,p,y in S.marks: o+=[fstr(n),struct.pack('<4f',*p,y)]
 if FIRE:                                    # 3판부터: 분위기 번호와 움직이는 불길·연기 그림
-    o.append(struct.pack('<ii',1,len(S.sprites)))
+    o.append(struct.pack('<ii',2 if AFTER else 1,len(S.sprites)))
     for k,p,w,h,ph in S.sprites: o+=[struct.pack('<i6f',int(k=='smoke'),*p,w,h,ph)]
     assert len(S.sg)==len(S.sprites);o+=[arr([S.lg[i] for i in range(len(S.lights))],'<i4'),arr(S.sg,'<i4'),arr([S.cg[i] for i in range(len(S.col))],'<i4'),arr(S.zones)]   # 5판: 묶음 번호와 연기가 짙은 자리(x,y,z,반지름)
-OUT='GaegyeongFire' if FIRE else 'GaegyeongNight'
+OUT='GaegyeongAfter' if AFTER else 'GaegyeongFire' if FIRE else 'GaegyeongNight'
 b=b''.join(o);import zlib;z=zlib.compress(b,9);print('압축 MB',len(z)/1e6)
 if not os.environ.get('PEOPLE'): open(OUT+'.scene','wb').write(struct.pack('<ii',0x5A435347,len(b))+z)
-pickle.dump(dict(m=out,s=S.surf,l=S.lights,k=S.marks,c=S.col,sp=S.sprites if FIRE else [],cg=[S.cg[i] for i in range(len(S.col))] if FIRE else None),open('fire.pkl' if FIRE else 'scene.pkl','wb'))
+pickle.dump(dict(m=out,s=S.surf,l=S.lights,k=S.marks,c=S.col,sp=S.sprites if FIRE else [],cg=[S.cg[i] for i in range(len(S.col))] if FIRE else None),open('after.pkl' if AFTER else 'fire.pkl' if FIRE else 'scene.pkl','wb'))
 print('MB',len(b)/1e6,'meshes',len(meshes),'unique tris',tri,'verts',vt,'drawn tris',ti,'instances',sum(len(x[6]) for x in out),'lights',len(S.lights),'shadowed',sum(l[5] for l in S.lights))

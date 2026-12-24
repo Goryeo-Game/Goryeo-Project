@@ -228,4 +228,6 @@ def pile(kind,p): # 짐
         S.solid(p+A(0,46,40),(96,140,80))
 import os
 FIRE=bool(os.environ.get('FIRE'))
+AFTER=bool(os.environ.get('AFTER'))      # 불이 꺼진 뒤. FIRE=1과 함께 준다
 if FIRE: exec(open('burn.py').read())
+if AFTER: exec(open('ruin.py').read())
