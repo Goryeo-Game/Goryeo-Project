@@ -1,0 +1,11 @@
+# 소리 만들기
+
+- `music.py`: 배경음악, 밤바람(먼 종소리 포함), 횃불. 모두 계산해서 만든 소리이며 남의 녹음을 쓰지 않았다. 결과를 `SceneData/Sounds/Places`에 복사한다.
+- `voices.py`: 대사 목소리. `python3 voices.py <GaegyeongWitnesses.cpp 경로>`로 코드에 적힌 문장을 그대로 읽는다. 결과를 `SceneData/Sounds/Voices`에 복사한다. 대사를 고치면 다시 만들어야 한다.
+- `tts.py`: 음성 모델을 부르는 부분. 모델 파일은 저장소에 넣지 않았다.
+
+## 음성 모델
+
+- Supertonic 3 (Supertone Inc.), sherpa-onnx로 실행. 모델은 BigScience Open RAIL-M 조건을 따른다. 기계로 만든 목소리임을 밝히고, 실제 사람을 허락 없이 흉내 내지 않는다.
+- 조건 원문: https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE
+- 확인용 받아쓰기에는 Whisper small을 썼다.

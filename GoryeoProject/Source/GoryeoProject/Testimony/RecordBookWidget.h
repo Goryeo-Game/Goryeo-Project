@@ -5,10 +5,10 @@
 #include "Testimony/WitnessTypes.h"
 #include "RecordBookWidget.generated.h"
 
-class UBorder;
 class UCanvasPanel;
 class UHorizontalBox;
 class UImage;
+class UScaleBox;
 class UTextBlock;
 class UVerticalBox;
 class UWidget;
@@ -76,7 +76,8 @@ private:
 	struct FPersonColumn
 	{
 		UWidget* Area = nullptr;
-		UWidget* Figure = nullptr;
+		UImage* Portrait = nullptr;
+		/** 사진이 없는 사람은 단순한 도형으로 보인다. */
 		UImage* Head = nullptr;
 		UImage* Body = nullptr;
 		UTextBlock* NameBlock = nullptr;
@@ -88,7 +89,11 @@ private:
 	UTextBlock* MakeText(int32 FontSize, const FLinearColor& TextColor, FName Typeface = TEXT("Regular"));
 	void BuildPeopleScene(UCanvasPanel* RootCanvas);
 	void BuildSealedScene(UCanvasPanel* RootCanvas);
+	void AddPageGlyph(const FString& Glyph, const FVector2D& Center, float FontSize);
+	void AddPageEntryMark(int32 ColumnIndex, float Opacity);
+	int32 WriteVertically(const FString& SourceText, int32 FirstColumn, double FirstCell, float FontSize, double CellHeight);
 	void BuildColumns();
+	void AddFigure(FPersonColumn& Column, UVerticalBox* ColumnBox, FName WitnessId);
 	void RefreshPeople();
 	void SwitchToSealedScene();
 
@@ -115,10 +120,10 @@ private:
 	TObjectPtr<UTextBlock> BackBlock;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UBorder> SealedScene;
+	TObjectPtr<UScaleBox> SealedScene;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UVerticalBox> SealedBox;
+	TObjectPtr<UCanvasPanel> SealedPage;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> CloseBlock;

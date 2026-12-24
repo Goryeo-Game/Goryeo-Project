@@ -1,17 +1,22 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "GoryeoProjectGameMode.h"
+#include "Camera/PlayerCameraManager.h"
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GoryeoProject.h"
+#include "GoryeoProjectCharacter.h"
 #include "Testimony/GaegyeongWitnesses.h"
 #include "Testimony/WitnessActor.h"
 #include "TimerManager.h"
+#include "World/StoryPlaceActor.h"
 
 AGoryeoProjectGameMode::AGoryeoProjectGameMode()
 {
@@ -22,24 +27,95 @@ void AGoryeoProjectGameMode::StartPlay()
 {
 	Super::StartPlay();
 
-	if (bSpawnPrototypeWitnesses)
+	// keep the screen dark while the alley is being built
+	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+	if (bBuildStoryPlace && PlayerController && PlayerController->PlayerCameraManager)
 	{
-		// repeat until the player pawn exists
-		GetWorldTimerManager().SetTimer(SpawnWitnessesTimer, this, &AGoryeoProjectGameMode::SpawnPrototypeWitnesses, 0.2f, true);
+		PlayerController->PlayerCameraManager->SetManualCameraFade(1.0f, FLinearColor::Black, false);
 	}
+
+	// repeat until the player pawn exists
+	GetWorldTimerManager().SetTimer(PrepareStoryTimer, this, &AGoryeoProjectGameMode::PrepareStory, 0.2f, true);
 }
 
-void AGoryeoProjectGameMode::SpawnPrototypeWitnesses()
+void AGoryeoProjectGameMode::PrepareStory()
 {
-	UWorld* World = GetWorld();
-	const APlayerController* PlayerController = World->GetFirstPlayerController();
-	const APawn* PlayerPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
+	APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+	APawn* PlayerPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
 	if (!PlayerPawn)
 	{
 		return;
 	}
 
-	GetWorldTimerManager().ClearTimer(SpawnWitnessesTimer);
+	GetWorldTimerManager().ClearTimer(PrepareStoryTimer);
+
+	const bool bPlaceBuilt = bBuildStoryPlace && BuildStoryPlace(PlayerController, PlayerPawn);
+	if (!bPlaceBuilt && bSpawnPrototypeWitnesses)
+	{
+		SpawnPrototypeWitnesses(PlayerPawn);
+	}
+
+	if (bBuildStoryPlace && PlayerController->PlayerCameraManager)
+	{
+		PlayerController->PlayerCameraManager->StartCameraFade(1.0f, 0.0f, bPlaceBuilt ? 4.0f : 0.5f, FLinearColor::Black);
+	}
+}
+
+bool AGoryeoProjectGameMode::BuildStoryPlace(APlayerController* PlayerController, APawn* PlayerPawn)
+{
+	UWorld* World = GetWorld();
+
+	// far enough from the template level that none of it can be seen
+	const FVector PlaceLocation(0.0, 60000.0, 0.0);
+	AStoryPlaceActor* StoryPlace = World->SpawnActor<AStoryPlaceActor>(PlaceLocation, FRotator::ZeroRotator);
+	if (!StoryPlace)
+	{
+		return false;
+	}
+	if (!StoryPlace->BuildPlace(StoryPlaceFile))
+	{
+		StoryPlace->Destroy();
+		return false;
+	}
+
+	FTransform PlayerMark;
+	if (StoryPlace->FindMark(TEXT("Player"), PlayerMark))
+	{
+		const FVector StandingLocation = PlayerMark.GetLocation() + FVector(0.0, 0.0, PlayerPawn->GetSimpleCollisionHalfHeight() + 3.0);
+		PlayerPawn->SetActorLocationAndRotation(StandingLocation, PlayerMark.Rotator(), false, nullptr, ETeleportType::TeleportPhysics);
+		PlayerController->SetControlRotation(PlayerMark.Rotator());
+	}
+
+	if (AGoryeoProjectCharacter* PlayerCharacter = Cast<AGoryeoProjectCharacter>(PlayerPawn))
+	{
+		PlayerCharacter->GetCharacterMovement()->MaxWalkSpeed = StoryWalkSpeed;
+		// the template robot arms don't belong in 1010
+		PlayerCharacter->GetFirstPersonMesh()->SetHiddenInGame(true);
+	}
+
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	for (const FWitnessTestimony& Testimony : GaegyeongWitnesses::GetNightOfDeparture())
+	{
+		FTransform WitnessMark;
+		if (!StoryPlace->FindMark(Testimony.WitnessId.ToString(), WitnessMark))
+		{
+			UE_LOG(LogGoryeoProject, Warning, TEXT("No place for witness %s"), *Testimony.WitnessId.ToString());
+			continue;
+		}
+		if (AWitnessActor* Witness = World->SpawnActor<AWitnessActor>(WitnessMark.GetLocation(), WitnessMark.Rotator(), SpawnParameters))
+		{
+			Witness->SetTestimony(Testimony);
+			// the scene file already holds a figure standing here
+			Witness->SetPlaceholderVisible(false);
+		}
+	}
+	return true;
+}
+
+void AGoryeoProjectGameMode::SpawnPrototypeWitnesses(const APawn* PlayerPawn)
+{
+	UWorld* World = GetWorld();
 
 	// witnesses placed by hand in the level take priority
 	if (TActorIterator<AWitnessActor>(World))

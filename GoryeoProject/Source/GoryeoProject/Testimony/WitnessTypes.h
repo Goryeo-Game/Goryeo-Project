@@ -49,6 +49,10 @@ struct FWitnessTestimony
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Record", meta=(MultiLine="true", EditCondition="bDangerousTruth"))
 	FText MaskedRecord;
 
+	/** 투구나 갓까지 더한 키 (cm). 머리 위 표시의 높이를 정한다. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Appearance", meta=(ClampMin="50"))
+	float StandingHeight = 160.0f;
+
 	/** 시험용 도형의 색 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Prototype")
 	FLinearColor PlaceholderColor = FLinearColor(0.4f, 0.4f, 0.4f);

@@ -19,7 +19,16 @@ public:
 
 	const FWitnessTestimony& GetTestimony() const { return Testimony; }
 
+	/** 머리 위에 표시를 띄울 자리 */
+	FVector GetMarkLocation() const;
+
+	/** 목소리가 나는 자리 */
+	FVector GetMouthLocation() const;
+
 	void SetTestimony(const FWitnessTestimony& NewTestimony);
+
+	/** 시험용 도형을 보이거나 감춘다. 감춰도 말을 걸 수 있다. */
+	void SetPlaceholderVisible(bool bNewVisible);
 
 protected:
 

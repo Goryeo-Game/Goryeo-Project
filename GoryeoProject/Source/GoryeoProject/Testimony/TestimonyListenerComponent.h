@@ -55,6 +55,7 @@ private:
 	AWitnessActor* FindWitnessInView() const;
 	void RefreshPrompt();
 	void RefreshHeardCount();
+	void RefreshUnheardMarks();
 	bool EnsureWidget();
 	APlayerController* GetLocalController() const;
 

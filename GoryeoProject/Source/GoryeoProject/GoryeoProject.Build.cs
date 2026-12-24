@@ -19,7 +19,11 @@ public class GoryeoProject : ModuleRules
 			"GameplayStateTreeModule",
 			"UMG",
 			"Slate",
-			"SlateCore"
+			"SlateCore",
+			"ImageCore",
+			"MeshDescription",
+			"StaticMeshDescription",
+			"AudioExtensions"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });

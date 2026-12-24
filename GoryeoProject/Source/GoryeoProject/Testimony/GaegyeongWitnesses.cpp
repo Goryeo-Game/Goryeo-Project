@@ -11,6 +11,7 @@ TArray<FWitnessTestimony> GaegyeongWitnesses::GetNightOfDeparture()
 	{
 		FWitnessTestimony& Witness = Witnesses.AddDefaulted_GetRef();
 		Witness.WitnessId = TEXT("JiChaemun");
+		Witness.StandingHeight = 198.0f;
 		Witness.DisplayName = LOCTEXT("JiChaemun_Name", "지채문");
 		Witness.bHistoricalFigure = true;
 		Witness.PlaceholderColor = FLinearColor(0.16f, 0.22f, 0.38f);
@@ -24,6 +25,7 @@ TArray<FWitnessTestimony> GaegyeongWitnesses::GetNightOfDeparture()
 	{
 		FWitnessTestimony& Witness = Witnesses.AddDefaulted_GetRef();
 		Witness.WitnessId = TEXT("OpenGateGrandmother");
+		Witness.StandingHeight = 135.0f;
 		Witness.DisplayName = LOCTEXT("OpenGateGrandmother_Name", "대문을 잠그지 않는 할머니");
 		Witness.bHistoricalFigure = false;
 		Witness.PlaceholderColor = FLinearColor(0.42f, 0.14f, 0.14f);
@@ -37,6 +39,7 @@ TArray<FWitnessTestimony> GaegyeongWitnesses::GetNightOfDeparture()
 	{
 		FWitnessTestimony& Witness = Witnesses.AddDefaulted_GetRef();
 		Witness.WitnessId = TEXT("GranaryKeeper");
+		Witness.StandingHeight = 161.0f;
 		Witness.DisplayName = LOCTEXT("GranaryKeeper_Name", "창고를 연 창고지기");
 		Witness.bHistoricalFigure = false;
 		Witness.PlaceholderColor = FLinearColor(0.45f, 0.33f, 0.18f);
@@ -52,6 +55,7 @@ TArray<FWitnessTestimony> GaegyeongWitnesses::GetNightOfDeparture()
 	{
 		FWitnessTestimony& Witness = Witnesses.AddDefaulted_GetRef();
 		Witness.WitnessId = TEXT("ChildLearningLetters");
+		Witness.StandingHeight = 133.0f;
 		Witness.DisplayName = LOCTEXT("ChildLearningLetters_Name", "글을 배우던 아이");
 		Witness.bHistoricalFigure = false;
 		Witness.PlaceholderColor = FLinearColor(0.20f, 0.32f, 0.16f);

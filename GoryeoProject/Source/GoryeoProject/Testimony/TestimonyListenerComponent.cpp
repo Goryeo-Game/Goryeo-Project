@@ -13,6 +13,7 @@
 #include "InputAction.h"
 #include "InputCoreTypes.h"
 #include "InputMappingContext.h"
+#include "Sound/StorySoundSubsystem.h"
 #include "Testimony/TestimonyWidget.h"
 #include "Testimony/WitnessActor.h"
 
@@ -63,6 +64,7 @@ void UTestimonyListenerComponent::TickComponent(float DeltaTime, ELevelTick Tick
 	}
 
 	RefreshHeardCount();
+	RefreshUnheardMarks();
 
 	if (!IsListening())
 	{
@@ -150,9 +152,17 @@ void UTestimonyListenerComponent::ShowCurrentLine()
 {
 	const FWitnessTestimony& Testimony = CurrentWitness->GetTestimony();
 
-	const FText SourceNote = Testimony.bHistoricalFigure
+	UStorySoundSubsystem* Sounds = GetWorld()->GetSubsystem<UStorySoundSubsystem>();
+	const bool bHasVoice = Sounds && Sounds->PlayVoiceLine(Testimony.WitnessId, LineIndex, CurrentWitness->GetMouthLocation());
+
+	FText SourceNote = Testimony.bHistoricalFigure
 		? LOCTEXT("HistoricalFigure", "실존 인물 · 대사는 지어낸 것입니다")
 		: LOCTEXT("FictionalFigure", "지어낸 인물입니다");
+	if (bHasVoice)
+	{
+		// 음성 모델의 사용 조건에 따라 기계로 만든 목소리임을 밝힌다.
+		SourceNote = FText::Format(LOCTEXT("MachineVoice", "{0} · AI로 만든 목소리입니다"), SourceNote);
+	}
 
 	const bool bLastLine = LineIndex == Testimony.Lines.Num() - 1;
 	const FText HintText = bLastLine
@@ -171,6 +181,12 @@ void UTestimonyListenerComponent::StopListening(bool bHeardToEnd)
 
 	CurrentWitness = nullptr;
 	LineIndex = 0;
+
+	const UWorld* World = GetWorld();
+	if (UStorySoundSubsystem* Sounds = World ? World->GetSubsystem<UStorySoundSubsystem>() : nullptr)
+	{
+		Sounds->StopVoice();
+	}
 
 	if (APlayerController* Controller = MoveLockedController.Get())
 	{
@@ -231,6 +247,40 @@ void UTestimonyListenerComponent::RefreshHeardCount()
 		++TotalCount;
 	}
 	Widget->SetHeardCount(HeardWitnessIds.Num(), TotalCount);
+}
+
+void UTestimonyListenerComponent::RefreshUnheardMarks()
+{
+	TArray<FUnheardMark> Marks;
+
+	// 이야기를 듣거나 기록책을 보는 동안에는 모두 감춘다.
+	const APlayerController* Controller = GetLocalController();
+	if (Controller && !bSuspended && !IsListening())
+	{
+		FVector ViewLocation;
+		FRotator ViewRotation;
+		Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
+
+		for (TActorIterator<AWitnessActor> It(GetWorld()); It; ++It)
+		{
+			const FWitnessTestimony& Testimony = It->GetTestimony();
+			if (Testimony.Lines.IsEmpty() || HeardWitnessIds.Contains(Testimony.WitnessId))
+			{
+				continue;
+			}
+
+			// 담이나 건물에 가려진 사람의 물음표는 비쳐 보이지 않는다.
+			const FVector MarkLocation = It->GetMarkLocation();
+			FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(UnheardMark), false, GetOwner());
+			QueryParams.AddIgnoredActor(*It);
+			if (!GetWorld()->LineTraceTestByChannel(ViewLocation, MarkLocation, ECC_Visibility, QueryParams))
+			{
+				Marks.Add({ Testimony.WitnessId, MarkLocation });
+			}
+		}
+	}
+
+	Widget->SetUnheardMarks(Marks);
 }
 
 bool UTestimonyListenerComponent::EnsureWidget()

@@ -7,11 +7,19 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
+#include "Components/ScaleBox.h"
+#include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Engine/Texture2D.h"
+#include "Fonts/CompositeFont.h"
+#include "Fonts/SlateFontInfo.h"
 #include "InputCoreTypes.h"
+#include "Misc/Paths.h"
 #include "Styling/CoreStyle.h"
+#include "Styling/SlateBrush.h"
+#include "World/PlaceMaterials.h"
 
 #define LOCTEXT_NAMESPACE "RecordBookWidget"
 
@@ -23,10 +31,60 @@ namespace RecordBookStyle
 	const FLinearColor Seal(0.62f, 0.10f, 0.06f);
 	const FLinearColor Skin(0.55f, 0.38f, 0.27f);
 	const FLinearColor Paper(0.62f, 0.54f, 0.40f);
-	const FLinearColor Ink(0.020f, 0.016f, 0.012f);
-	const FLinearColor FadedInk(0.020f, 0.016f, 0.012f, 0.50f);
 
 	constexpr float FadePerSecond = 2.2f;
+
+	const FVector2f PortraitSize(300.0f, 400.0f);
+}
+
+/** 펼친 옛 책의 자리. tools/scene/book.py가 그린 그림의 픽셀과 같다. */
+namespace OldBook
+{
+	const FVector2f PictureSize(1920.0f, 1080.0f);
+	const FLinearColor BrushInk(0.012f, 0.009f, 0.007f, 0.92f);
+
+	constexpr int32 ColumnsPerPage = 10;
+	constexpr int32 ColumnCount = ColumnsPerPage * 2;
+	constexpr double ColumnWidth = 58.0;
+	constexpr double RightPageEdge = 1610.0;
+	constexpr double LeftPageEdge = 890.0;
+	constexpr double TextTop = 182.0;
+	constexpr double TextHeight = 686.0;
+
+	constexpr double TextCell = 42.0;
+	constexpr double TitleCell = 50.0;
+	constexpr float TextFontSize = 28.0f;
+	constexpr float TitleFontSize = 32.0f;
+	/** 띄어쓰기의 크기. 글자 한 칸이 1이다. */
+	constexpr double WordGap = 0.4;
+
+	/** 0번 줄이 오른쪽 끝이고, 왼쪽으로 갈수록 커진다. */
+	double GetColumnCenter(int32 ColumnIndex)
+	{
+		const double PageEdge = ColumnIndex < ColumnsPerPage ? RightPageEdge : LeftPageEdge;
+		return PageEdge - (ColumnIndex % ColumnsPerPage + 0.5) * ColumnWidth;
+	}
+
+	bool IsSmallStop(TCHAR Letter)
+	{
+		return Letter == TEXT('.') || Letter == TEXT(',');
+	}
+
+	/** 송명체 (SIL OFL 1.1). 파일이 없으면 기본 글꼴을 쓴다. */
+	FSlateFontInfo MakeFont(float FontSize)
+	{
+		static TSharedPtr<const FCompositeFont> BookFont;
+		if (!BookFont.IsValid())
+		{
+			const FString FontPath = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("SceneData/Fonts/SongMyung-Regular.ttf"));
+			if (!FPaths::FileExists(FontPath))
+			{
+				return FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), FontSize);
+			}
+			BookFont = MakeShared<FCompositeFont>(NAME_None, FontPath, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+		}
+		return FSlateFontInfo(BookFont, FontSize);
+	}
 }
 
 UTextBlock* URecordBookWidget::MakeText(int32 FontSize, const FLinearColor& TextColor, FName Typeface)
@@ -94,7 +152,7 @@ void URecordBookWidget::BuildPeopleScene(UCanvasPanel* RootCanvas)
 	PeopleBox = WidgetTree->ConstructWidget<UHorizontalBox>();
 	if (UCanvasPanelSlot* PeopleSlot = PeopleScene->AddChildToCanvas(PeopleBox))
 	{
-		PeopleSlot->SetAnchors(FAnchors(0.08f, 0.23f, 0.92f, 0.74f));
+		PeopleSlot->SetAnchors(FAnchors(0.06f, 0.185f, 0.94f, 0.75f));
 		PeopleSlot->SetOffsets(FMargin(0.0f));
 	}
 
@@ -120,36 +178,55 @@ void URecordBookWidget::BuildPeopleScene(UCanvasPanel* RootCanvas)
 
 void URecordBookWidget::BuildSealedScene(UCanvasPanel* RootCanvas)
 {
-	SealedScene = WidgetTree->ConstructWidget<UBorder>();
-	SealedScene->SetBrushColor(RecordBookStyle::Paper);
-	SealedScene->SetPadding(FMargin(56.0f, 48.0f));
+	// 펼친 책 그림과 글자의 자리가 어긋나지 않도록, 그림 크기 그대로 짠 뒤 통째로 늘이거나 줄인다.
+	SealedScene = WidgetTree->ConstructWidget<UScaleBox>();
+	SealedScene->SetStretch(EStretch::ScaleToFit);
 	SealedScene->SetVisibility(ESlateVisibility::Collapsed);
 	if (UCanvasPanelSlot* SceneSlot = RootCanvas->AddChildToCanvas(SealedScene))
 	{
-		SceneSlot->SetAnchors(FAnchors(0.26f, 0.5f, 0.74f, 0.5f));
-		SceneSlot->SetAlignment(FVector2D(0.0, 0.5));
+		SceneSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
 		SceneSlot->SetOffsets(FMargin(0.0f));
-		SceneSlot->SetAutoSize(true);
 	}
 
-	UVerticalBox* PageBox = WidgetTree->ConstructWidget<UVerticalBox>();
-	SealedScene->SetContent(PageBox);
+	USizeBox* PictureBox = WidgetTree->ConstructWidget<USizeBox>();
+	PictureBox->SetWidthOverride(OldBook::PictureSize.X);
+	PictureBox->SetHeightOverride(OldBook::PictureSize.Y);
+	SealedScene->AddChild(PictureBox);
 
-	UTextBlock* TitleBlock = MakeText(26, RecordBookStyle::Ink, TEXT("Bold"));
-	TitleBlock->SetText(LOCTEXT("SealedTitle", "책에 남은 이야기"));
-	PageBox->AddChildToVerticalBox(TitleBlock);
+	UCanvasPanel* PictureCanvas = WidgetTree->ConstructWidget<UCanvasPanel>();
+	PictureBox->AddChild(PictureCanvas);
 
-	SealedBox = WidgetTree->ConstructWidget<UVerticalBox>();
-	if (UVerticalBoxSlot* SealedSlot = PageBox->AddChildToVerticalBox(SealedBox))
+	UImage* BookImage = WidgetTree->ConstructWidget<UImage>();
+	if (UTexture2D* BookTexture = PlaceMaterials::LoadPicture(TEXT("Portraits/RecordBook.png")))
 	{
-		SealedSlot->SetPadding(FMargin(0.0f, 22.0f));
+		FSlateBrush BookBrush;
+		BookBrush.SetResourceObject(BookTexture);
+		BookBrush.ImageSize = OldBook::PictureSize;
+		BookImage->SetBrush(BookBrush);
+	}
+	else
+	{
+		BookImage->SetColorAndOpacity(RecordBookStyle::Paper);
 	}
 
-	CloseBlock = MakeText(17, RecordBookStyle::Ink, TEXT("Bold"));
+	SealedPage = WidgetTree->ConstructWidget<UCanvasPanel>();
+	for (UWidget* Layer : TArray<UWidget*>{ BookImage, SealedPage.Get() })
+	{
+		if (UCanvasPanelSlot* LayerSlot = PictureCanvas->AddChildToCanvas(Layer))
+		{
+			LayerSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+			LayerSlot->SetOffsets(FMargin(0.0f));
+		}
+	}
+
+	CloseBlock = MakeText(20, RecordBookStyle::Light);
+	CloseBlock->SetFont(OldBook::MakeFont(22.0f));
 	CloseBlock->SetText(LOCTEXT("Close", "책을 덮는다"));
-	if (UVerticalBoxSlot* CloseSlot = PageBox->AddChildToVerticalBox(CloseBlock))
+	if (UCanvasPanelSlot* CloseSlot = PictureCanvas->AddChildToCanvas(CloseBlock))
 	{
-		CloseSlot->SetHorizontalAlignment(HAlign_Right);
+		CloseSlot->SetPosition(FVector2D(960.0, 990.0));
+		CloseSlot->SetAlignment(FVector2D(0.5, 0.5));
+		CloseSlot->SetAutoSize(true);
 	}
 }
 
@@ -179,29 +256,11 @@ void URecordBookWidget::BuildColumns()
 			}
 		};
 
-		// 인물 모델이 생기기 전까지 쓰는 사람 모양
-		UVerticalBox* FigureBox = WidgetTree->ConstructWidget<UVerticalBox>();
-		Column.Figure = FigureBox;
-		AddCentered(FigureBox, 0.0f);
-
-		Column.Head = WidgetTree->ConstructWidget<UImage>();
-		Column.Head->SetBrush(FSlateRoundedBoxBrush(FLinearColor::White, 36.0f, FVector2f(72.0f, 72.0f)));
-		if (UVerticalBoxSlot* HeadSlot = FigureBox->AddChildToVerticalBox(Column.Head))
-		{
-			HeadSlot->SetHorizontalAlignment(HAlign_Center);
-		}
-
-		Column.Body = WidgetTree->ConstructWidget<UImage>();
-		Column.Body->SetBrush(FSlateRoundedBoxBrush(FLinearColor::White, FVector4(58.0f, 58.0f, 0.0f, 0.0f), FVector2f(128.0f, 190.0f)));
-		if (UVerticalBoxSlot* BodySlot = FigureBox->AddChildToVerticalBox(Column.Body))
-		{
-			BodySlot->SetHorizontalAlignment(HAlign_Center);
-			BodySlot->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 0.0f));
-		}
+		AddFigure(Column, ColumnBox, Person.Testimony.WitnessId);
 
 		Column.NameBlock = MakeText(20, RecordBookStyle::Light, TEXT("Bold"));
 		Column.NameBlock->SetText(Person.Testimony.DisplayName);
-		AddCentered(Column.NameBlock, 20.0f);
+		AddCentered(Column.NameBlock, 12.0f);
 
 		Column.StateBlock = MakeText(16, RecordBookStyle::Muted);
 		AddCentered(Column.StateBlock, 6.0f);
@@ -217,6 +276,38 @@ void URecordBookWidget::BuildColumns()
 			AddCentered(Column.MaskedBlock, 10.0f);
 		}
 	}
+}
+
+void URecordBookWidget::AddFigure(FPersonColumn& Column, UVerticalBox* ColumnBox, FName WitnessId)
+{
+	auto AddCentered = [ColumnBox](UWidget* Target, float TopPadding)
+	{
+		if (UVerticalBoxSlot* TargetSlot = ColumnBox->AddChildToVerticalBox(Target))
+		{
+			TargetSlot->SetHorizontalAlignment(HAlign_Center);
+			TargetSlot->SetPadding(FMargin(0.0f, TopPadding, 0.0f, 0.0f));
+		}
+	};
+
+	if (UTexture2D* PortraitTexture = PlaceMaterials::LoadPicture(FString::Printf(TEXT("Portraits/%s.png"), *WitnessId.ToString())))
+	{
+		Column.Portrait = WidgetTree->ConstructWidget<UImage>();
+		// SetDesiredSizeOverride는 화면에 올라가기 전에 부르면 아무 일도 하지 않으므로 크기를 브러시에 적는다.
+		FSlateBrush PortraitBrush;
+		PortraitBrush.SetResourceObject(PortraitTexture);
+		PortraitBrush.ImageSize = RecordBookStyle::PortraitSize;
+		Column.Portrait->SetBrush(PortraitBrush);
+		AddCentered(Column.Portrait, 0.0f);
+		return;
+	}
+
+	Column.Head = WidgetTree->ConstructWidget<UImage>();
+	Column.Head->SetBrush(FSlateRoundedBoxBrush(FLinearColor::White, 36.0f, FVector2f(72.0f, 72.0f)));
+	AddCentered(Column.Head, 0.0f);
+
+	Column.Body = WidgetTree->ConstructWidget<UImage>();
+	Column.Body->SetBrush(FSlateRoundedBoxBrush(FLinearColor::White, FVector4(58.0f, 58.0f, 0.0f, 0.0f), FVector2f(128.0f, 190.0f)));
+	AddCentered(Column.Body, 8.0f);
 }
 
 void URecordBookWidget::ShowPeople(const TArray<FRecordPersonView>& NewPeople, int32 PaperLeft)
@@ -259,8 +350,17 @@ void URecordBookWidget::RefreshPeople()
 
 		// 고른 사람은 환하게, 가리킨 사람은 조금 밝게, 나머지는 어둡게
 		const float Brightness = bChosen ? 1.0f : bHovered ? 0.72f : Person.bHeard ? 0.38f : 0.12f;
-		Column.Head->SetColorAndOpacity(RecordBookStyle::Skin.CopyWithNewOpacity(Brightness));
-		Column.Body->SetColorAndOpacity(Person.Testimony.PlaceholderColor.CopyWithNewOpacity(Brightness));
+		if (Column.Portrait)
+		{
+			// 아직 만나지 않은 사람은 어둠 속의 윤곽으로만 보인다.
+			const float Shade = Person.bHeard ? Brightness : 0.03f;
+			Column.Portrait->SetColorAndOpacity(FLinearColor(Shade, Shade, Shade, 1.0f));
+		}
+		else
+		{
+			Column.Head->SetColorAndOpacity(RecordBookStyle::Skin.CopyWithNewOpacity(Brightness));
+			Column.Body->SetColorAndOpacity(Person.Testimony.PlaceholderColor.CopyWithNewOpacity(Brightness));
+		}
 		Column.NameBlock->SetRenderOpacity(FMath::Max(Brightness, 0.45f));
 
 		FText StateText;
@@ -298,29 +398,101 @@ void URecordBookWidget::RefreshPeople()
 	PreviewBlock->SetText(PreviewText);
 }
 
+void URecordBookWidget::AddPageGlyph(const FString& Glyph, const FVector2D& Center, float FontSize)
+{
+	UTextBlock* GlyphBlock = WidgetTree->ConstructWidget<UTextBlock>();
+	GlyphBlock->SetFont(OldBook::MakeFont(FontSize));
+	GlyphBlock->SetColorAndOpacity(FSlateColor(OldBook::BrushInk));
+	GlyphBlock->SetText(FText::FromString(Glyph));
+	if (UCanvasPanelSlot* GlyphSlot = SealedPage->AddChildToCanvas(GlyphBlock))
+	{
+		GlyphSlot->SetPosition(Center);
+		GlyphSlot->SetAlignment(FVector2D(0.5, 0.5));
+		GlyphSlot->SetAutoSize(true);
+	}
+}
+
+void URecordBookWidget::AddPageEntryMark(int32 ColumnIndex, float Opacity)
+{
+	if (ColumnIndex >= OldBook::ColumnCount)
+	{
+		return;
+	}
+
+	UImage* MarkImage = WidgetTree->ConstructWidget<UImage>();
+	MarkImage->SetBrush(FSlateRoundedBoxBrush(FLinearColor::Transparent, 11.0f, OldBook::BrushInk.CopyWithNewOpacity(Opacity), 2.5f, FVector2f(22.0f, 22.0f)));
+	if (UCanvasPanelSlot* MarkSlot = SealedPage->AddChildToCanvas(MarkImage))
+	{
+		MarkSlot->SetPosition(FVector2D(OldBook::GetColumnCenter(ColumnIndex), OldBook::TextTop + OldBook::TextCell * 0.5));
+		MarkSlot->SetAlignment(FVector2D(0.5, 0.5));
+		MarkSlot->SetAutoSize(true);
+	}
+}
+
+/** 위에서 아래로, 오른쪽에서 왼쪽으로 쓴다. 다음 글이 시작될 줄 번호를 돌려준다. */
+int32 URecordBookWidget::WriteVertically(const FString& SourceText, int32 FirstColumn, double FirstCell, float FontSize, double CellHeight)
+{
+	const double CellsPerColumn = OldBook::TextHeight / CellHeight;
+	int32 ColumnIndex = FirstColumn;
+	double Cell = FirstCell;
+
+	TArray<FString> Words;
+	SourceText.ParseIntoArrayWS(Words);
+	for (const FString& Word : Words)
+	{
+		int32 LetterCount = 0;
+		for (const TCHAR Letter : Word)
+		{
+			LetterCount += OldBook::IsSmallStop(Letter) ? 0 : 1;
+		}
+		// 낱말이 줄 끝에서 끊기지 않게 한다.
+		if (Cell > 0.0 && Cell + LetterCount > CellsPerColumn)
+		{
+			++ColumnIndex;
+			Cell = 0.0;
+		}
+
+		for (const TCHAR Letter : Word)
+		{
+			const bool bSmallStop = OldBook::IsSmallStop(Letter);
+			if (!bSmallStop && Cell + 1.0 > CellsPerColumn)
+			{
+				++ColumnIndex;
+				Cell = 0.0;
+			}
+			if (ColumnIndex >= OldBook::ColumnCount)
+			{
+				return ColumnIndex;
+			}
+
+			// 마침표와 쉼표는 자리를 차지하지 않고 앞 글자의 오른쪽 아래에 찍는다.
+			const double StopOffset = bSmallStop ? FontSize * 0.72 : 0.0;
+			const double CenterCell = bSmallStop ? Cell - 0.5 : Cell + 0.5;
+			AddPageGlyph(FString::Chr(Letter), FVector2D(OldBook::GetColumnCenter(ColumnIndex) + StopOffset, OldBook::TextTop + CenterCell * CellHeight), FontSize);
+			Cell += bSmallStop ? 0.0 : 1.0;
+		}
+		Cell += OldBook::WordGap;
+	}
+	return ColumnIndex + 1;
+}
+
 void URecordBookWidget::ShowSealedPage(const TArray<FText>& WrittenRecords, int32 BlankCount)
 {
-	SealedBox->ClearChildren();
+	SealedPage->ClearChildren();
 
-	auto AddEntry = [this](const FText& EntryText, const FLinearColor& EntryColor)
-	{
-		UTextBlock* EntryBlock = MakeText(19, EntryColor);
-		EntryBlock->SetAutoWrapText(true);
-		EntryBlock->SetText(EntryText);
-		if (UVerticalBoxSlot* EntrySlot = SealedBox->AddChildToVerticalBox(EntryBlock))
-		{
-			EntrySlot->SetPadding(FMargin(0.0f, 10.0f));
-		}
-	};
+	// 제목과 이야기들 사이에는 한 줄씩 비워 둔다.
+	int32 NextColumn = WriteVertically(LOCTEXT("SealedTitle", "책에 남은 이야기").ToString(), 0, 0.0, OldBook::TitleFontSize, OldBook::TitleCell) + 1;
 
 	for (const FText& WrittenRecord : WrittenRecords)
 	{
-		AddEntry(WrittenRecord, RecordBookStyle::Ink);
+		AddPageEntryMark(NextColumn, 0.9f);
+		NextColumn = WriteVertically(WrittenRecord.ToString(), NextColumn, 1.0 + OldBook::WordGap, OldBook::TextFontSize, OldBook::TextCell) + 1;
 	}
-	// 남기지 못한 사람은 이름 없이 빈 줄로 둔다.
+	// 남기지 못한 사람은 이름 없이, 첫머리 표시만 흐리게 남은 빈 줄로 둔다.
 	for (int32 BlankIndex = 0; BlankIndex < BlankCount; ++BlankIndex)
 	{
-		AddEntry(LOCTEXT("BlankLine", "____________________________"), RecordBookStyle::FadedInk);
+		AddPageEntryMark(NextColumn, 0.35f);
+		NextColumn += 2;
 	}
 
 	if (ScreenAlpha > 0.0f && !bSealedVisible)

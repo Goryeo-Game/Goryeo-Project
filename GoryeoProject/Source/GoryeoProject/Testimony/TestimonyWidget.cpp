@@ -1,11 +1,15 @@
 ﻿#include "Testimony/TestimonyWidget.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Blueprint/WidgetTree.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Fonts/SlateFontInfo.h"
+#include "GameFramework/PlayerController.h"
 #include "Styling/CoreStyle.h"
 
 #define LOCTEXT_NAMESPACE "TestimonyWidget"
@@ -15,6 +19,13 @@ namespace
 	const FLinearColor PaperColor(0.86f, 0.81f, 0.70f);
 	const FLinearColor MutedColor(0.55f, 0.51f, 0.43f);
 	const FLinearColor PanelColor(0.012f, 0.010f, 0.008f, 0.88f);
+	const FLinearColor MarkColor(1.0f, 0.70f, 0.24f);
+
+	constexpr float MarkFontSize = 40.0f;
+	constexpr float MarkFadePerSecond = 4.0f;
+	/** 이 거리(cm)까지는 제 크기로 보이고, 더 멀어지면 작아진다. */
+	constexpr double MarkFullSizeDistance = 700.0;
+	constexpr double MarkSmallestScale = 0.45;
 }
 
 UTextBlock* UTestimonyWidget::MakeText(int32 FontSize, const FLinearColor& TextColor, FName Typeface)
@@ -39,6 +50,15 @@ void UTestimonyWidget::NativeOnInitialized()
 
 	UCanvasPanel* RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>();
 	WidgetTree->RootWidget = RootCanvas;
+
+	// 가장 뒤: 사람들 머리 위의 물음표
+	MarkLayer = WidgetTree->ConstructWidget<UCanvasPanel>();
+	MarkLayer->SetVisibility(ESlateVisibility::HitTestInvisible);
+	if (UCanvasPanelSlot* LayerSlot = RootCanvas->AddChildToCanvas(MarkLayer))
+	{
+		LayerSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+		LayerSlot->SetOffsets(FMargin(0.0f));
+	}
 
 	// 화면 가운데 조금 아래: 말 걸기 안내
 	PromptBlock = MakeText(18, PaperColor);
@@ -133,6 +153,81 @@ void UTestimonyWidget::SetHeardCount(int32 HeardCount, int32 TotalCount)
 
 	HeardBlock->SetText(FText::Format(LOCTEXT("HeardCount", "들은 이야기 {0} / {1}    [R] 기록책"), HeardCount, TotalCount));
 	HeardBlock->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+UTestimonyWidget::FMarkView& UTestimonyWidget::FindOrAddMarkView(FName WitnessId)
+{
+	FMarkView& View = MarkViews.FindOrAdd(WitnessId);
+	if (!View.Block)
+	{
+		FSlateFontInfo MarkFont = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), MarkFontSize);
+		MarkFont.OutlineSettings = FFontOutlineSettings(2, FLinearColor(0.0f, 0.0f, 0.0f, 0.85f));
+
+		View.Block = MakeText(FMath::RoundToInt32(MarkFontSize), MarkColor, TEXT("Bold"));
+		View.Block->SetFont(MarkFont);
+		View.Block->SetText(INVTEXT("?"));
+		View.Block->SetRenderTransformPivot(FVector2D(0.5, 1.0));
+		View.Block->SetRenderOpacity(0.0f);
+		View.BlockSlot = MarkLayer->AddChildToCanvas(View.Block);
+		if (View.BlockSlot)
+		{
+			View.BlockSlot->SetAlignment(FVector2D(0.5, 1.0));
+			View.BlockSlot->SetAutoSize(true);
+		}
+	}
+	return View;
+}
+
+void UTestimonyWidget::SetUnheardMarks(const TArray<FUnheardMark>& NewMarks)
+{
+	for (TPair<FName, FMarkView>& Pair : MarkViews)
+	{
+		Pair.Value.bWanted = false;
+	}
+	for (const FUnheardMark& Mark : NewMarks)
+	{
+		FMarkView& View = FindOrAddMarkView(Mark.WitnessId);
+		View.Location = Mark.Location;
+		View.bWanted = true;
+	}
+}
+
+void UTestimonyWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+
+	const APlayerController* Controller = GetOwningPlayer();
+	const APlayerCameraManager* CameraManager = Controller ? Controller->PlayerCameraManager.Get() : nullptr;
+	if (!CameraManager)
+	{
+		return;
+	}
+
+	// 화면이 어둠에서 밝아질 때 물음표만 먼저 떠 있지 않게 한다.
+	const float ScreenBrightness = 1.0f - FMath::Clamp(CameraManager->FadeAmount, 0.0f, 1.0f);
+	const FVector CameraLocation = CameraManager->GetCameraLocation();
+
+	for (TPair<FName, FMarkView>& Pair : MarkViews)
+	{
+		FMarkView& View = Pair.Value;
+		if (!View.Block || !View.BlockSlot)
+		{
+			continue;
+		}
+
+		View.Alpha = FMath::FInterpConstantTo(View.Alpha, View.bWanted ? 1.0f : 0.0f, InDeltaTime, MarkFadePerSecond);
+
+		FVector2D ScreenPosition = FVector2D::ZeroVector;
+		const bool bInFront = UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(Controller, View.Location, ScreenPosition, false);
+		View.Block->SetRenderOpacity(bInFront ? View.Alpha * ScreenBrightness : 0.0f);
+		if (bInFront)
+		{
+			const double Distance = FMath::Max(FVector::Dist(CameraLocation, View.Location), 1.0);
+			const double MarkScale = FMath::Clamp(MarkFullSizeDistance / Distance, MarkSmallestScale, 1.0);
+			View.Block->SetRenderScale(FVector2D(MarkScale));
+			View.BlockSlot->SetPosition(ScreenPosition);
+		}
+	}
 }
 
 #undef LOCTEXT_NAMESPACE

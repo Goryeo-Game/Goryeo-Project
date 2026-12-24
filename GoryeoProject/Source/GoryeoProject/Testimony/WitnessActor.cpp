@@ -56,6 +56,25 @@ void AWitnessActor::SetTestimony(const FWitnessTestimony& NewTestimony)
 	ApplyPlaceholderColor();
 }
 
+FVector AWitnessActor::GetMarkLocation() const
+{
+	// 몸을 조금 숙이고 서 있어 머리는 발보다 앞에 있다.
+	constexpr double HeadForward = 7.0;
+	constexpr double GapAboveHead = 16.0;
+	return GetActorLocation() + GetActorForwardVector() * HeadForward + FVector(0.0, 0.0, Testimony.StandingHeight + GapAboveHead);
+}
+
+FVector AWitnessActor::GetMouthLocation() const
+{
+	return GetActorLocation() + GetActorForwardVector() * 15.0 + FVector(0.0, 0.0, Testimony.StandingHeight * 0.85);
+}
+
+void AWitnessActor::SetPlaceholderVisible(bool bNewVisible)
+{
+	BodyMesh->SetVisibility(bNewVisible);
+	HeadMesh->SetVisibility(bNewVisible);
+}
+
 void AWitnessActor::ApplyPlaceholderColor()
 {
 	if (UMaterialInstanceDynamic* BodyMaterial = BodyMesh->CreateDynamicMaterialInstance(0))
