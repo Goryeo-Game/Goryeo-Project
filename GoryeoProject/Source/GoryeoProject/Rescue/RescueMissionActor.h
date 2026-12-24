@@ -13,6 +13,7 @@ class AStoryPlaceActor;
 class UStaticMeshComponent;
 class UStorySoundSubsystem;
 class UAlleyStoryComponent;
+class URecordBookComponent;
 class UTestimonyListenerComponent;
 class URescueWidget;
 
@@ -99,7 +100,9 @@ private:
 		PickPaper,
 		/** 이야기 장면의 일. Index는 EAlleyStoryAction이다. */
 		Story,
-		Leave
+		Leave,
+		/** 골목을 빠져나온 뒤 책을 펼친다 */
+		OpenBook
 	};
 
 	/** 지금 눈앞에서 할 수 있는 일 */
@@ -163,6 +166,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTestimonyListenerComponent> Listener;
+
+	UPROPERTY(Transient)
+	TObjectPtr<URecordBookComponent> RecordBook;
 
 	UPROPERTY(Transient)
 	TObjectPtr<URescueWidget> Widget;

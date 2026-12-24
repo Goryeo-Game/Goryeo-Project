@@ -45,4 +45,4 @@
 ## 기록책
 
 - `book.py`, `bmat_tex.py`: 펼친 옛 책 그림. 결과 `RecordBook.png`를 `SceneData/Portraits`에 복사한다. 글자가 놓이는 자리는 `RecordBookWidget.cpp`의 `OldBook`과 같아야 한다.
-- 글꼴은 송명체(Song Myung, SIL Open Font License 1.1)다. `SceneData/Fonts`에 허가서와 함께 둔다.
+- 글꼴은 송명체(Song Myung, SIL Open Font License 1.1)다. 사흘 장면의 붓글씨는 나눔손글씨 붓(SIL Open Font License 1.1)이다. `SceneData/Fonts`에 허가서와 함께 둔다.

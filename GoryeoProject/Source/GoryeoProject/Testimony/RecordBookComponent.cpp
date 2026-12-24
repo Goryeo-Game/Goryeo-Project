@@ -71,7 +71,7 @@ void URecordBookComponent::OnToggleBook()
 	{
 		CloseBook(false);
 	}
-	else if (Listener && !Listener->IsListening())
+	else if (Listener && !Listener->IsListening() && !Listener->IsSuspended())
 	{
 		OpenBook();
 	}
@@ -79,27 +79,26 @@ void URecordBookComponent::OnToggleBook()
 
 void URecordBookComponent::OnWitnessHeard()
 {
-	if (bOpen || bSealed || bOpenedAutomatically)
-	{
-		return;
-	}
+	RememberWitnesses();
+}
 
-	// 마지막 사람의 이야기를 들으면 화면이 바뀌며 고르는 장면으로 넘어간다.
-	CollectEntries();
-	for (const FWitnessTestimony& Testimony : Entries)
+void URecordBookComponent::RememberWitnesses()
+{
+	TArray<FWitnessTestimony> WitnessesHere;
+	for (TActorIterator<AWitnessActor> It(GetWorld()); It; ++It)
 	{
-		if (!HasHeard(Testimony))
-		{
-			return;
-		}
+		WitnessesHere.Add(It->GetTestimony());
 	}
-	bOpenedAutomatically = true;
-	OpenBook();
+	// 불타는 골목처럼 증언자가 없는 곳에서는 전에 만난 사람들을 그대로 둔다.
+	if (!bSealed && !WitnessesHere.IsEmpty())
+	{
+		MetWitnesses = MoveTemp(WitnessesHere);
+	}
 }
 
 void URecordBookComponent::OnPersonPicked(int32 EntryIndex)
 {
-	if (!bOpen || bSealed || !Entries.IsValidIndex(EntryIndex) || !HasHeard(Entries[EntryIndex]))
+	if (!bOpen || bSealed || !bMayWrite || !Entries.IsValidIndex(EntryIndex) || !HasHeard(Entries[EntryIndex]))
 	{
 		return;
 	}
@@ -134,7 +133,7 @@ void URecordBookComponent::OnMethodPicked(int32 EntryIndex, ERecordChoice Method
 
 void URecordBookComponent::OnConfirm()
 {
-	if (!bOpen || bSealed || GetPaperLeft() > 0)
+	if (!bOpen || bSealed || !bMayWrite || GetPaperLeft() > 0)
 	{
 		return;
 	}
@@ -150,7 +149,7 @@ void URecordBookComponent::OnConfirm()
 void URecordBookComponent::OpenBook()
 {
 	APlayerController* Controller = GetLocalController();
-	if (!Controller || !Listener)
+	if (bOpen || !Controller || !Listener)
 	{
 		return;
 	}
@@ -225,11 +224,12 @@ void URecordBookComponent::CloseBook(bool bImmediately)
 
 void URecordBookComponent::CollectEntries()
 {
+	RememberWitnesses();
 	Entries.Reset();
-	for (TActorIterator<AWitnessActor> It(GetWorld()); It; ++It)
+	for (const FWitnessTestimony& Testimony : MetWitnesses)
 	{
-		// 물어본 말에 따라 책에 남을 글이 달라진다.
-		FWitnessTestimony& Entry = Entries.Add_GetRef(It->GetTestimony());
+		// 물어본 말과 겪은 일에 따라 책에 남을 글이 달라진다.
+		FWitnessTestimony& Entry = Entries.Add_GetRef(Testimony);
 		if (Listener)
 		{
 			const FText PlainText = Entry.MakeRecordText(ERecordChoice::Plain, Listener->GetKnowledge());
@@ -250,7 +250,7 @@ void URecordBookComponent::ShowChoosingPage()
 		PersonView.bHeard = HasHeard(Testimony);
 		PersonView.Choice = GetChoice(Testimony.WitnessId);
 	}
-	Widget->ShowPeople(PeopleViews, GetPaperLeft());
+	Widget->ShowPeople(PeopleViews, GetPaperLeft(), bMayWrite);
 }
 
 void URecordBookComponent::ShowSealedPage()

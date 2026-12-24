@@ -13,10 +13,9 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
-#include "Fonts/CompositeFont.h"
 #include "Fonts/SlateFontInfo.h"
 #include "InputCoreTypes.h"
-#include "Misc/Paths.h"
+#include "Story/StoryFonts.h"
 #include "Styling/CoreStyle.h"
 #include "Styling/SlateBrush.h"
 #include "World/PlaceMaterials.h"
@@ -70,20 +69,9 @@ namespace OldBook
 		return Letter == TEXT('.') || Letter == TEXT(',');
 	}
 
-	/** 송명체 (SIL OFL 1.1). 파일이 없으면 기본 글꼴을 쓴다. */
 	FSlateFontInfo MakeFont(float FontSize)
 	{
-		static TSharedPtr<const FCompositeFont> BookFont;
-		if (!BookFont.IsValid())
-		{
-			const FString FontPath = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("SceneData/Fonts/SongMyung-Regular.ttf"));
-			if (!FPaths::FileExists(FontPath))
-			{
-				return FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), FontSize);
-			}
-			BookFont = MakeShared<FCompositeFont>(NAME_None, FontPath, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
-		}
-		return FSlateFontInfo(BookFont, FontSize);
+		return StoryFonts::Make(StoryFonts::Book, FontSize);
 	}
 }
 
@@ -142,9 +130,8 @@ void URecordBookWidget::BuildPeopleScene(UCanvasPanel* RootCanvas)
 		}
 	};
 
-	UTextBlock* TitleBlock = MakeText(30, RecordBookStyle::Light, TEXT("Bold"));
-	TitleBlock->SetText(LOCTEXT("ChoosingTitle", "누구의 이야기를 남길까"));
-	PlaceAt(TitleBlock, 0.5f, 0.08f, 0.5f);
+	ChoosingTitleBlock = MakeText(30, RecordBookStyle::Light, TEXT("Bold"));
+	PlaceAt(ChoosingTitleBlock, 0.5f, 0.08f, 0.5f);
 
 	PaperBlock = MakeText(17, RecordBookStyle::Muted);
 	PlaceAt(PaperBlock, 0.5f, 0.145f, 0.5f);
@@ -310,7 +297,7 @@ void URecordBookWidget::AddFigure(FPersonColumn& Column, UVerticalBox* ColumnBox
 	AddCentered(Column.Body, 8.0f);
 }
 
-void URecordBookWidget::ShowPeople(const TArray<FRecordPersonView>& NewPeople, int32 PaperLeft)
+void URecordBookWidget::ShowPeople(const TArray<FRecordPersonView>& NewPeople, int32 PaperLeft, bool bNewMayWrite)
 {
 	bool bSamePeople = Columns.Num() == NewPeople.Num() && People.Num() == NewPeople.Num();
 	for (int32 PersonIndex = 0; bSamePeople && PersonIndex < NewPeople.Num(); ++PersonIndex)
@@ -320,6 +307,7 @@ void URecordBookWidget::ShowPeople(const TArray<FRecordPersonView>& NewPeople, i
 
 	People = NewPeople;
 	RemainingPaper = PaperLeft;
+	bMayWrite = bNewMayWrite;
 	if (!bSamePeople)
 	{
 		HoveredPerson = INDEX_NONE;
@@ -335,10 +323,19 @@ void URecordBookWidget::ShowPeople(const TArray<FRecordPersonView>& NewPeople, i
 
 void URecordBookWidget::RefreshPeople()
 {
-	const bool bReady = RemainingPaper <= 0;
-	PaperBlock->SetText(bReady
-		? LOCTEXT("PaperUsed", "종이를 모두 썼습니다. 적고 나면 되돌릴 수 없습니다.")
-		: FText::Format(LOCTEXT("PaperLeft", "남은 종이 {0}장"), RemainingPaper));
+	const bool bReady = bMayWrite && RemainingPaper <= 0;
+	ChoosingTitleBlock->SetText(bMayWrite ? LOCTEXT("ChoosingTitle", "누구의 이야기를 남길까") : LOCTEXT("MeetingTitle", "만난 사람들"));
+	ConfirmBlock->SetVisibility(bMayWrite ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+	if (!bMayWrite)
+	{
+		PaperBlock->SetText(FText::Format(LOCTEXT("PaperWaiting", "아직 적을 때가 아닙니다. 남은 종이는 {0}장입니다."), RemainingPaper));
+	}
+	else
+	{
+		PaperBlock->SetText(bReady
+			? LOCTEXT("PaperUsed", "종이를 모두 썼습니다. 적고 나면 되돌릴 수 없습니다.")
+			: FText::Format(LOCTEXT("PaperLeft", "남은 종이 {0}장"), RemainingPaper));
+	}
 	ConfirmBlock->SetColorAndOpacity(FSlateColor(bReady ? RecordBookStyle::Light : RecordBookStyle::Muted));
 
 	for (int32 PersonIndex = 0; PersonIndex < Columns.Num(); ++PersonIndex)

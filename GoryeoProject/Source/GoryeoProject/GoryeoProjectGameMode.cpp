@@ -16,6 +16,7 @@
 #include "InputCoreTypes.h"
 #include "Rescue/RescueMissionActor.h"
 #include "Sound/StorySoundSubsystem.h"
+#include "Story/DepartureNightActor.h"
 #include "Testimony/GaegyeongWitnesses.h"
 #include "Testimony/RecordBookComponent.h"
 #include "Testimony/TestimonyListenerComponent.h"
@@ -87,7 +88,7 @@ void AGoryeoProjectGameMode::TravelToPlace(const FString& PlaceFile)
 	const APawn* PlayerPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
 	UTestimonyListenerComponent* Listener = PlayerPawn ? PlayerPawn->FindComponentByClass<UTestimonyListenerComponent>() : nullptr;
 	const URecordBookComponent* RecordBook = PlayerPawn ? PlayerPawn->FindComponentByClass<URecordBookComponent>() : nullptr;
-	if (!Listener || Listener->IsListening() || (RecordBook && RecordBook->IsOpen()) || GetWorldTimerManager().IsTimerActive(TravelTimer))
+	if (!Listener || Listener->IsListening() || (IsValid(DepartureNight) && DepartureNight->IsNightOver()) || (RecordBook && RecordBook->IsOpen()) || GetWorldTimerManager().IsTimerActive(TravelTimer))
 	{
 		return;
 	}
@@ -134,6 +135,17 @@ void AGoryeoProjectGameMode::FinishTravel()
 	}
 }
 
+void AGoryeoProjectGameMode::OnDaysPassed()
+{
+	APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+	APawn* PlayerPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
+	if (PlayerPawn && !BuildStoryPlace(BurningPlaceFile, PlayerController, PlayerPawn))
+	{
+		UE_LOG(LogGoryeoProject, Error, TEXT("Could not build %s after the three days"), *BurningPlaceFile);
+		BuildStoryPlace(StoryPlaceFile, PlayerController, PlayerPawn);
+	}
+}
+
 bool AGoryeoProjectGameMode::BuildStoryPlace(const FString& PlaceFile, APlayerController* PlayerController, APawn* PlayerPawn)
 {
 	UWorld* World = GetWorld();
@@ -152,6 +164,12 @@ bool AGoryeoProjectGameMode::BuildStoryPlace(const FString& PlaceFile, APlayerCo
 		RescueMission->Destroy();
 	}
 	RescueMission = nullptr;
+	// the one that is showing the three days leaves by itself when the dark lifts
+	if (IsValid(DepartureNight) && !DepartureNight->IsNightOver())
+	{
+		DepartureNight->Destroy();
+	}
+	DepartureNight = nullptr;
 	if (CurrentPlace)
 	{
 		CurrentPlace->Destroy();
@@ -191,6 +209,12 @@ bool AGoryeoProjectGameMode::BuildStoryPlace(const FString& PlaceFile, APlayerCo
 	if (PlaceFile == StoryPlaceFile)
 	{
 		SpawnWitnesses(*StoryPlace);
+		DepartureNight = World->SpawnActor<ADepartureNightActor>();
+		if (DepartureNight)
+		{
+			DepartureNight->OnDaysPassed.BindUObject(this, &AGoryeoProjectGameMode::OnDaysPassed);
+			DepartureNight->Begin(StoryPlace, Cast<AGoryeoProjectCharacter>(PlayerPawn), PlaceWitnesses.Num());
+		}
 	}
 	else if (PlaceFile == BurningPlaceFile)
 	{

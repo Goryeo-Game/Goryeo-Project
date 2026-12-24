@@ -14,8 +14,8 @@ class UTestimonyListenerComponent;
 
 /**
  * 기록책. 종이가 모자라 들은 이야기를 모두 남길 수는 없다.
- * 이곳 사람들의 이야기를 모두 들으면 저절로 펼쳐지고, R로도 펼칠 수 있다.
- * 마우스로 고르며, 한 번 적으면 되돌릴 수 없다.
+ * R로 펼쳐 만난 사람들을 볼 수 있고, 적을 때가 되면 남길 사람을 마우스로 고른다.
+ * 한 번 적으면 되돌릴 수 없다.
  */
 UCLASS(ClassGroup=(Goryeo), meta=(BlueprintSpawnableComponent))
 class URecordBookComponent : public UActorComponent
@@ -31,6 +31,14 @@ public:
 
 	/** 더는 고칠 수 없게 적었는지 여부 */
 	bool IsSealed() const { return bSealed; }
+
+	/** 이곳의 일이 끝나, 이제부터 남길 사람을 고를 수 있다. */
+	void AllowWriting() { bMayWrite = true; }
+
+	/** 고를 사람이 있는지. 아무도 만나지 않았다면 적을 것도 없다. */
+	bool HasPeople() const { return !MetWitnesses.IsEmpty(); }
+
+	void OpenBook();
 
 	ERecordChoice GetChoice(FName WitnessId) const;
 
@@ -50,7 +58,8 @@ private:
 	void OnConfirm();
 	void OnWitnessHeard();
 
-	void OpenBook();
+	/** 이 장소에 있는 사람들을 기억해 둔다. 장소가 바뀐 뒤에도 고를 수 있어야 한다. */
+	void RememberWitnesses();
 	void CloseBook(bool bImmediately);
 	void CollectEntries();
 	void ShowChoosingPage();
@@ -72,7 +81,10 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTestimonyListenerComponent> Listener;
 
-	/** 책을 펼쳤을 때 이곳에 있던 증언자들. 적은 뒤에는 바뀌지 않는다. */
+	/** 만난 곳에 있던 증언자들 */
+	TArray<FWitnessTestimony> MetWitnesses;
+
+	/** 아는 것에 맞춰 글을 다듬은 증언자들. 적은 뒤에는 바뀌지 않는다. */
 	TArray<FWitnessTestimony> Entries;
 
 	TMap<FName, ERecordChoice> Choices;
@@ -81,5 +93,5 @@ private:
 
 	bool bOpen = false;
 	bool bSealed = false;
-	bool bOpenedAutomatically = false;
+	bool bMayWrite = false;
 };

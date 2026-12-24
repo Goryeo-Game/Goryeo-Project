@@ -53,6 +53,19 @@ def music():
     for b,m,L,v in((0,33,14,.16),(8,28,13,.13),(16,33,15,.15),(24.5,38,12,.12),(32,33,14,.16),(40,28,15,.14),(48.5,33,13,.15),(56,28,13,.13)): put(w,bow(m+12,L,v),b*B,.05)
     for b,v in((0,.34),(6.05,.20),(16,.28),(24,.18),(30,.24),(32,.32),(40,.24),(46.5,.18),(54,.30),(61,.22)): put(w,buk(v),b*B,0)
     g*=.80;d*=.30;w*=.8;y=g+.55*wet(g,2.6,4200)+d+.85*wet(d,3.4,3600)+w+.35*wet(w,2.4,1500);y=np.stack([y[:,0],y[:,1]],1);return y
+def days():
+    """사흘 장면의 음악. 아쟁이 낮게 깔리고, 가야금이 드문드문 뜯고, 하루가 바뀔 즈음마다 대금이 높아진다."""
+    T=60;N=T*SR;g,d,w=[np.zeros((N,2)) for _ in range(3)];E2,A2,D3,E3,G3,A3,C4,D4,E4,G4,A4=40,45,50,52,55,57,59,62,64,67,69    # C4 자리는 꺾어 내려앉는다
+    G=[(.6,A2,.62,0),(2.1,E3,.70,'떨'),(4.3,A3,.60,0),(5.5,C4,.72,'꺾'),(7.2,A3,.50,0),(8.5,E3,.62,'떨'),
+       (10.4,A2,.60,0),(12.6,D3,.50,0),(13.4,E3,.62,'떨'),(15.6,A3,.55,0),(16.5,D4,.58,0),(17.3,E4,.72,'떨'),
+       (19.6,A2,.70,0),(19.95,E3,.60,0),(20.3,A3,.66,0),(22.2,E4,.70,'떨'),(23.9,D4,.55,0),(24.6,C4,.72,'꺾'),(26.2,A3,.55,0),(27.6,E3,.62,'떨'),
+       (30.0,A2,.60,0),(32.4,E3,.55,'떨'),(34.8,A3,.50,0),(36.0,C4,.60,'꺾'),(37.8,A3,.45,0),(39.4,E3,.55,'떨'),
+       (42.0,A2,.55,0),(44.6,D3,.45,0),(45.6,E3,.55,'떨'),(48.4,A3,.48,0),(49.6,C4,.58,'꺾'),(51.6,A3,.42,0),(53.4,E3,.50,'떨'),(56.4,A2,.50,0)]
+    for at,m,v,o in G: put(g,pluck(m,v,6 if m<53 else 5,o or None),at+R.normal()*.015,-.25+.012*(m-52))
+    put(d,flute([E4,D4,C4,A3],[3.4,.8,1.5,3.6],.28),9.8,.28);put(d,flute([A4,G4,E4,D4,C4,A3],[3.3,.8,1.9,.9,1.4,4.6],.33),19.9,.28);put(d,flute([A3,D4,E4],[1.5,1.0,5.2],.24),34.2,.28);put(d,flute([E4,D4,C4,A3],[2.8,.9,1.6,5.0],.24),46.0,.28)
+    for at,m,L,v in((0,A2,11.5,.17),(9.4,A2-5,11,.15),(18.8,A2,12.5,.20),(19.2,E3,11,.11),(30,A2-5,12,.15),(40.6,A2,12,.16),(51,A2-5,10.5,.14)): put(w,bow(m,L,v),at,.05)
+    for at,v in((.5,.22),(9.6,.22),(18.4,.16),(19.6,.34),(29.6,.20),(41.8,.20),(52.0,.16)): put(w,buk(v),at,0)
+    g*=.80;d*=.30;w*=.85;return g+.60*wet(g,3.0,4000)+d+.95*wet(d,3.8,3400)+w+.40*wet(w,2.8,1400)
 def loop(x,F):
     n=len(x)-F;u=np.sin(np.linspace(0,np.pi/2,F));y=x[:n].copy();s=(slice(None),)+(None,)*(x.ndim-1);y[:F]=x[:F]*u[s]+x[n:]*u[::-1][s];return y
 def night():
@@ -72,4 +85,7 @@ def fire():
     return np.tanh(loop(x,F)*1.4)/1.4
 def out(n,x,peak,sr=SR,rms=None):
     x=x/abs(x).max()*peak if rms is None else np.tanh(x*10**(rms/20)/np.sqrt((x**2).mean()));sf.write(f'out/Places/{n}.wav',x.astype('f4'),SR,subtype='PCM_16');m=x if x.ndim==1 else x.mean(1);print(n,round(len(x)/SR,1),'초 최대',round(abs(x).max(),2),'평균dB',round(20*np.log10(np.sqrt((x**2).mean())),1),'이음매',abs(x[0]-x[-1]).max().round(4),flush=True)
-if __name__=='__main__': out('GaegyeongNight_Music',music(),.70);out('Night_Wind',night(),0,rms=-27);out('Torch_Fire',fire(),0,rms=-24)
+if __name__=='__main__':
+    import sys
+    if 'days' in sys.argv: out('PassingDays_Music',days(),.70)     # 사흘 장면의 음악만 만든다
+    else: out('GaegyeongNight_Music',music(),.70);out('Night_Wind',night(),0,rms=-27);out('Torch_Fire',fire(),0,rms=-24)

@@ -56,8 +56,8 @@ public:
 	/** 기다리지 않고 바로 없앤다. */
 	void RemoveNow();
 
-	/** 사람을 고르는 장면 */
-	void ShowPeople(const TArray<FRecordPersonView>& NewPeople, int32 PaperLeft);
+	/** 사람을 고르는 장면. 아직 적을 때가 아니면 둘러보기만 한다. */
+	void ShowPeople(const TArray<FRecordPersonView>& NewPeople, int32 PaperLeft, bool bNewMayWrite);
 
 	/** 책에 남은 글을 보여 주는 장면. 고르는 장면이 보이고 있었다면 서서히 바뀐다. */
 	void ShowSealedPage(const TArray<FText>& WrittenRecords, int32 BlankCount);
@@ -105,6 +105,9 @@ private:
 	TObjectPtr<UCanvasPanel> PeopleScene;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> ChoosingTitleBlock;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> PaperBlock;
 
 	UPROPERTY(Transient)
@@ -132,6 +135,7 @@ private:
 	TArray<FRecordPersonView> People;
 	int32 HoveredPerson = INDEX_NONE;
 	int32 RemainingPaper = 0;
+	bool bMayWrite = false;
 
 	bool bOnScreen = false;
 	bool bSealedVisible = false;

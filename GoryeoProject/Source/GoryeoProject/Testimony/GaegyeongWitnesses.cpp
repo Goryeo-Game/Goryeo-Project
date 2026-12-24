@@ -11,6 +11,8 @@ namespace
 	const FName HeardKeeper(TEXT("GranaryKeeper"));
 	const FName ToldGrandmother(TEXT("OpenGateGrandmother.Tell"));
 	const FName ToldKeeper(TEXT("GranaryKeeper.Tell"));
+	/** 불타는 골목에서 할머니가 대문에 손바닥을 찍은 뒤 */
+	const FName GateWritten(TEXT("Fire.GateWritten"));
 
 	FWitnessAsk& AddAsk(FWitnessTestimony& Witness, const TCHAR* AskId, const FText& Prompt, const TArray<FText>& Answer)
 	{
@@ -95,6 +97,7 @@ namespace
 		AddRecord(Witness, { TEXT("OpenGateGrandmother.Son") }, LOCTEXT("OpenGateGrandmother_RecordSon", "아들의 이름은 바우다."));
 		AddRecord(Witness, { TEXT("OpenGateGrandmother.Stay") }, LOCTEXT("OpenGateGrandmother_RecordStay", "보고 찾아오라고 밤새 등불을 켜 두었다."));
 		AddRecord(Witness, { TEXT("OpenGateGrandmother.Shoes") }, LOCTEXT("OpenGateGrandmother_RecordShoes", "아들이 삼아 준 신은 아까워 신지 못했다."));
+		AddRecord(Witness, { GateWritten }, LOCTEXT("OpenGateGrandmother_RecordGate", "집을 떠나던 날, 그 문에 손을 찍어 두었다."));
 		return Witness;
 	}
 

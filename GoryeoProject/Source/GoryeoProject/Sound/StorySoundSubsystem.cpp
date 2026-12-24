@@ -14,7 +14,7 @@ namespace StorySoundSettings
 	constexpr float TorchVolume = 0.60f;
 	constexpr float HouseFireVolume = 0.75f;
 	constexpr float VoiceVolume = 1.35f;
-	constexpr float OpeningFadeSeconds = 6.0f;
+	constexpr float WindFadeSeconds = 3.0f;
 }
 
 bool UStorySoundSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -25,14 +25,16 @@ bool UStorySoundSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType
 void UStorySoundSubsystem::StartPlace(const FPlaceSounds& PlaceSounds)
 {
 	using namespace StorySoundSettings;
-	StopPlace(1.0f);
+	// 앞의 음악은 새 장소의 소리 속으로 천천히 잦아든다.
+	StopPlace(3.5f);
 
-	if (UStorySoundWave* Wind = UStorySoundWave::Load(this, PlaceSounds.WindFile, true))
+	UStorySoundWave* Wind = PlaceSounds.WindFile.IsEmpty() ? nullptr : UStorySoundWave::Load(this, PlaceSounds.WindFile, true);
+	if (Wind)
 	{
 		WindComponent = UGameplayStatics::CreateSound2D(GetWorld(), Wind);
 		if (WindComponent)
 		{
-			WindComponent->FadeIn(OpeningFadeSeconds * 0.5f, WindVolume);
+			WindComponent->FadeIn(WindFadeSeconds, WindVolume);
 		}
 	}
 
@@ -42,7 +44,7 @@ void UStorySoundSubsystem::StartPlace(const FPlaceSounds& PlaceSounds)
 		MusicComponent = UGameplayStatics::CreateSound2D(GetWorld(), Music);
 		if (MusicComponent)
 		{
-			MusicComponent->FadeIn(OpeningFadeSeconds, bMusicLowered ? MusicVolumeUnderVoice : MusicVolume);
+			MusicComponent->FadeIn(PlaceSounds.MusicFadeSeconds, bMusicLowered ? MusicVolumeUnderVoice : MusicVolume);
 		}
 	}
 

@@ -29,7 +29,7 @@ struct FRescueMark
 	FVector Location = FVector::ZeroVector;
 };
 
-/** 불타는 골목의 할 일, 안내, 숨, 들리는 말을 보여 주는 화면 */
+/** 골목에서 할 일, 안내, 숨, 들리는 말을 보여 주는 화면 */
 UCLASS()
 class URescueWidget : public UUserWidget
 {
@@ -37,6 +37,8 @@ class URescueWidget : public UUserWidget
 
 public:
 
+	/** 할 일 위에 적는 장면의 이름 */
+	void SetTitle(const FText& NewTitle);
 	void SetObjectives(const TArray<FRescueObjective>& Objectives);
 
 	/** HoldProgress가 0보다 크면 안내 아래에 채워지는 막대를 보인다. */
@@ -98,6 +100,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UVerticalBox> ObjectiveBox;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> SceneTitleBlock;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTextBlock>> ObjectiveBlocks;

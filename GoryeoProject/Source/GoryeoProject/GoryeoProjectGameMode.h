@@ -10,6 +10,7 @@
 class APawn;
 class APlayerController;
 class ARescueMissionActor;
+class ADepartureNightActor;
 class AStoryPlaceActor;
 class AWitnessActor;
 
@@ -41,7 +42,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Story")
 	FString BurningPlaceFile = TEXT("GaegyeongFire.scene");
 
-	/** Lets the P key switch between the two scenes. Only until the story connects them. */
+	/** Lets the P key jump between the two scenes for testing. The story connects them on its own. */
 	UPROPERTY(EditDefaultsOnly, Category="Prototype")
 	bool bAllowPlaceSwitchKey = true;
 
@@ -62,6 +63,9 @@ private:
 	void TravelToPlace(const FString& PlaceFile);
 	void FinishTravel();
 
+	/** The three days have been written down, so the burning alley can be built behind the dark screen. */
+	void OnDaysPassed();
+
 	bool BuildStoryPlace(const FString& PlaceFile, APlayerController* PlayerController, APawn* PlayerPawn);
 	void SpawnWitnesses(const AStoryPlaceActor& StoryPlace);
 	void SpawnPrototypeWitnesses(const APawn* PlayerPawn);
@@ -71,6 +75,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<AStoryPlaceActor> CurrentPlace;
+
+	/** Ends the night and carries the player over the three days */
+	UPROPERTY(Transient)
+	TObjectPtr<ADepartureNightActor> DepartureNight;
 
 	/** The tasks in the burning alley */
 	UPROPERTY(Transient)

@@ -13,6 +13,8 @@ struct FPlaceSounds
 {
 	/** 비어 있으면 음악 없이 시작한다. */
 	FString MusicFile;
+	/** 음악이 다 들릴 때까지 걸리는 시간 */
+	float MusicFadeSeconds = 6.0f;
 	FString WindFile;
 	TArray<FVector> TorchLocations;
 	TArray<FVector> HouseFireLocations;

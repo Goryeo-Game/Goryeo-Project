@@ -32,6 +32,7 @@ public:
 
 	/** 기록책을 펼친 동안에는 말을 걸 수 없게 한다. */
 	void SetSuspended(bool bNewSuspended);
+	bool IsSuspended() const { return bSuspended; }
 
 	/** 끝까지 들은 사람들. 기록책에서 고를 수 있는 사람이 된다. */
 	const TSet<FName>& GetHeardWitnessIds() const { return HeardWitnessIds; }

@@ -12,6 +12,7 @@
 #include "Rescue/AlleyStoryComponent.h"
 #include "Rescue/RescueWidget.h"
 #include "Sound/StorySoundSubsystem.h"
+#include "Testimony/RecordBookComponent.h"
 #include "Testimony/TestimonyListenerComponent.h"
 #include "TimerManager.h"
 #include "World/PlaceMaterials.h"
@@ -72,6 +73,7 @@ void ARescueMissionActor::Begin(AStoryPlaceActor* NewPlace, AGoryeoProjectCharac
 		return;
 	}
 	Listener = Character->FindComponentByClass<UTestimonyListenerComponent>();
+	RecordBook = Character->FindComponentByClass<URecordBookComponent>();
 	StandingMeshHeight = Character->GetFirstPersonMesh()->GetRelativeLocation().Z;
 	StandingSpeed = Character->GetCharacterMovement()->MaxWalkSpeed;
 	SafeTransform = Character->GetActorTransform();
@@ -221,6 +223,13 @@ void ARescueMissionActor::Tick(float DeltaTime)
 	if (bReading)
 	{
 		UpdateReading();
+		return;
+	}
+	if (RecordBook && RecordBook->IsOpen())
+	{
+		// 기록책을 보는 동안에도 골목의 시간은 멈춘다.
+		Widget->SetPrompt(FText::GetEmpty(), 0.0f);
+		bWaitingForRelease = true;
 		return;
 	}
 
@@ -585,6 +594,11 @@ ARescueMissionActor::FAction ARescueMissionActor::FindAction() const
 	FAction BestAction;
 	if (bFinished)
 	{
+		if (RecordBook && RecordBook->HasPeople() && !RecordBook->IsSealed())
+		{
+			BestAction.Kind = EActionKind::OpenBook;
+			BestAction.Index = 0;
+		}
 		return BestAction;
 	}
 	double BestAttention = 0.0;
@@ -683,6 +697,8 @@ FText ARescueMissionActor::GetActionPrompt(const FAction& Action) const
 		return CountNeighbors(ENeighborState::Calling) > 0
 			? LOCTEXT("LeaveEarly", "[E] 골목을 떠난다 · 아직 부르는 소리가 들린다")
 			: LOCTEXT("Leave", "[E] 골목을 떠난다");
+	case EActionKind::OpenBook:
+		return LOCTEXT("OpenBook", "[E] 기록책을 펼쳐 두 사람의 이야기를 남긴다");
 	default:
 		return FText::GetEmpty();
 	}
@@ -892,6 +908,10 @@ void ARescueMissionActor::DoAction(const FAction& Action)
 		}
 		break;
 
+	case EActionKind::OpenBook:
+		RecordBook->OpenBook();
+		break;
+
 	default:
 		break;
 	}
@@ -998,6 +1018,10 @@ void ARescueMissionActor::PushBeams(FBarrier& Barrier)
 void ARescueMissionActor::FinishMission()
 {
 	bFinished = true;
+	if (RecordBook)
+	{
+		RecordBook->AllowWriting();
+	}
 
 	// 문까지 따라온 사람은 함께 나간 것으로 친다.
 	TArray<FText> Notes;

@@ -105,9 +105,9 @@ void URescueWidget::NativeOnInitialized()
 		ObjectiveSlot->SetPosition(FVector2D(40.0, 32.0));
 		ObjectiveSlot->SetAutoSize(true);
 	}
-	UTextBlock* TitleBlock = MakeText(18, RescueWidgetStyle::Paper, TEXT("Bold"));
-	TitleBlock->SetText(LOCTEXT("Title", "불타는 골목"));
-	ObjectiveBox->AddChildToVerticalBox(TitleBlock);
+	SceneTitleBlock = MakeText(18, RescueWidgetStyle::Paper, TEXT("Bold"));
+	SceneTitleBlock->SetText(LOCTEXT("Title", "불타는 골목"));
+	ObjectiveBox->AddChildToVerticalBox(SceneTitleBlock);
 
 	// 가운데 조금 아래: 안내와 채워지는 막대
 	UVerticalBox* PromptBox = WidgetTree->ConstructWidget<UVerticalBox>();
@@ -263,6 +263,11 @@ void URescueWidget::UpdatePaper(float DeltaTime)
 	{
 		PaperCover->SetVisibility(ESlateVisibility::Collapsed);
 	}
+}
+
+void URescueWidget::SetTitle(const FText& NewTitle)
+{
+	SceneTitleBlock->SetText(NewTitle);
 }
 
 void URescueWidget::SetObjectives(const TArray<FRescueObjective>& Objectives)

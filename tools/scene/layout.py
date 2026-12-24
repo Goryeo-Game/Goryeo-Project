@@ -120,6 +120,6 @@ for n,p,y,k in CAST:
         sf='n_'+q
         if q.startswith('skin_') and sf not in S.surf: S.surface(sf,q,(1,1,1),skin=1)
         S.chunk(sf,'npc_'+n).add(V@F.R.T+F.o,N@F.R.T,U,f)
-if not FIRE: walker(S)
+if not FIRE: walker(S);S.mark('Exit',(5130,0,0),0)                  # 골목 끝의 문. 밤을 마치는 자리다
 for i in range(0 if FIRE else 15): x=7350+i*110+rng.normal()*20;S.put('walker',A(x,rng.normal()*62,0),Rz(rng.normal()*8),rng.uniform(.94,1.04))
 if FIRE: exec(open('fire_layout.py').read())
