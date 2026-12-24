@@ -228,7 +228,15 @@ void URecordBookComponent::CollectEntries()
 	Entries.Reset();
 	for (TActorIterator<AWitnessActor> It(GetWorld()); It; ++It)
 	{
-		Entries.Add(It->GetTestimony());
+		// 물어본 말에 따라 책에 남을 글이 달라진다.
+		FWitnessTestimony& Entry = Entries.Add_GetRef(It->GetTestimony());
+		if (Listener)
+		{
+			const FText PlainText = Entry.MakeRecordText(ERecordChoice::Plain, Listener->GetKnowledge());
+			const FText MaskedText = Entry.MakeRecordText(ERecordChoice::Masked, Listener->GetKnowledge());
+			Entry.PlainRecord = PlainText;
+			Entry.MaskedRecord = MaskedText;
+		}
 	}
 }
 

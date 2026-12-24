@@ -18,8 +18,8 @@ public:
 	/** 음악과 바람을 서서히 틀고, 불이 있는 자리마다 타는 소리를 놓는다. */
 	void StartPlace(const FString& MusicFile, const TArray<FVector>& FireLocations);
 
-	/** 한 사람의 말 한 마디를 들려준다. 목소리 파일이 없으면 false. */
-	bool PlayVoiceLine(FName WitnessId, int32 LineIndex, const FVector& MouthLocation);
+	/** 말 한 마디를 들려준다. 그 이름의 목소리 파일이 없으면 false. */
+	bool PlayVoiceLine(const FString& VoiceName, const FVector& MouthLocation);
 
 	/** 하던 말을 멈추고 음악을 원래 크기로 되돌린다. */
 	void StopVoice();

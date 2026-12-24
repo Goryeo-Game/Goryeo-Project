@@ -104,7 +104,7 @@ def npc_surfaces():
     for n,t,c,r,b in re.findall(r"T\('(\w+)','(\w+)',(\([^)]*\))(?:,([\d.]+))?(?:,([\d.]+))?\)",open('dress.py').read()):
         S.surface('n_'+n,t,ast.literal_eval(c),float(r or 1),0,0,.6 if t=='hemp' else 1.,metal=.85 if n.startswith('armor') or n=='brass' else 0)
 npc_surfaces();S.surface('n_eye','eye')
-for n,p,y,k in(('JiChaemun',(5030,70,0),180,'general'),('OpenGateGrandmother',(1010,-160,0),65,'grandmother'),('GranaryKeeper',(2975,-300,0),80,'keeper'),('ChildLearningLetters',(1640,140,0),-100,'child')):
+for n,p,y,k in(('JiChaemun',(830,55,0),180,'general'),('OpenGateGrandmother',(1010,-160,0),65,'grandmother'),('GranaryKeeper',(2975,-300,0),80,'keeper'),('ChildLearningLetters',(1640,140,0),-100,'child')):
     S.mark(n,p,y);F=Frame(p,y)
     for q,V,N,U,f in _p.load(open(f'npc_{k}.pkl','rb')):
         sf='n_'+q

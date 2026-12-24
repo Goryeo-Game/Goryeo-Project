@@ -41,6 +41,30 @@ void UTestimonyListenerComponent::SetupListenerInput(UEnhancedInputComponent* In
 		InteractContext = NewObject<UInputMappingContext>(this, TEXT("IMC_ListenTestimony"));
 		InteractContext->MapKey(InteractAction, EKeys::E);
 		InteractContext->MapKey(InteractAction, EKeys::Gamepad_FaceButton_Left);
+
+		AdvanceAction = NewObject<UInputAction>(this, TEXT("IA_AdvanceTestimony"));
+		InteractContext->MapKey(AdvanceAction, EKeys::LeftMouseButton);
+		InteractContext->MapKey(AdvanceAction, EKeys::Enter);
+		// 이 키들은 원래 하던 일(걷기 등)도 그대로 해야 한다.
+		AdvanceAction->bConsumeInput = false;
+
+		HighlightUpAction = NewObject<UInputAction>(this, TEXT("IA_HighlightUp"));
+		HighlightUpAction->bConsumeInput = false;
+		InteractContext->MapKey(HighlightUpAction, EKeys::Up);
+		InteractContext->MapKey(HighlightUpAction, EKeys::W);
+		HighlightDownAction = NewObject<UInputAction>(this, TEXT("IA_HighlightDown"));
+		HighlightDownAction->bConsumeInput = false;
+		InteractContext->MapKey(HighlightDownAction, EKeys::Down);
+		InteractContext->MapKey(HighlightDownAction, EKeys::S);
+
+		const FKey NumberKeys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
+		for (const FKey& NumberKey : NumberKeys)
+		{
+			UInputAction* NumberAction = NewObject<UInputAction>(this);
+			NumberAction->bConsumeInput = false;
+			InteractContext->MapKey(NumberAction, NumberKey);
+			NumberActions.Add(NumberAction);
+		}
 	}
 
 	if (const APlayerController* Controller = GetLocalController())
@@ -52,6 +76,13 @@ void UTestimonyListenerComponent::SetupListenerInput(UEnhancedInputComponent* In
 	}
 
 	InputComponent->BindAction(InteractAction, ETriggerEvent::Started, this, &UTestimonyListenerComponent::OnInteract);
+	InputComponent->BindAction(AdvanceAction, ETriggerEvent::Started, this, &UTestimonyListenerComponent::OnAdvance);
+	InputComponent->BindAction(HighlightUpAction, ETriggerEvent::Started, this, &UTestimonyListenerComponent::OnHighlightMoved, -1);
+	InputComponent->BindAction(HighlightDownAction, ETriggerEvent::Started, this, &UTestimonyListenerComponent::OnHighlightMoved, 1);
+	for (int32 NumberIndex = 0; NumberIndex < NumberActions.Num(); ++NumberIndex)
+	{
+		InputComponent->BindAction(NumberActions[NumberIndex], ETriggerEvent::Started, this, &UTestimonyListenerComponent::OnNumberPressed, NumberIndex);
+	}
 }
 
 void UTestimonyListenerComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -105,15 +136,59 @@ void UTestimonyListenerComponent::OnInteract()
 		return;
 	}
 
+	if (bChoosing)
+	{
+		// 강조된 줄이 없으면 아무것도 고르지 않는다. E를 연달아 누르다 잘못 고르지 않게 한다.
+		if (Widget->GetHighlightedChoice() != INDEX_NONE)
+		{
+			OnChoicePicked(Widget->GetHighlightedChoice());
+		}
+		return;
+	}
+	SkipToNextLine();
+}
+
+void UTestimonyListenerComponent::OnAdvance()
+{
+	if (IsListening() && !bSuspended && EnsureWidget())
+	{
+		OnInteract();
+	}
+}
+
+void UTestimonyListenerComponent::OnNumberPressed(int32 ChoiceIndex)
+{
+	// 마지막 번호는 '이야기를 마친다'이다.
+	if (bChoosing && ChoiceIndex <= OfferedAsks.Num())
+	{
+		OnChoicePicked(ChoiceIndex);
+	}
+}
+
+void UTestimonyListenerComponent::OnHighlightMoved(int32 Step)
+{
+	if (bChoosing && Widget)
+	{
+		Widget->MoveHighlight(Step);
+	}
+}
+
+void UTestimonyListenerComponent::SkipToNextLine()
+{
+	constexpr double ShortestLineSeconds = 0.25;
+	if (GetWorld()->GetRealTimeSeconds() - LineShownSeconds < ShortestLineSeconds)
+	{
+		return;
+	}
+
 	++LineIndex;
-	if (CurrentWitness->GetTestimony().Lines.IsValidIndex(LineIndex))
+	if (CurrentLines.IsValidIndex(LineIndex))
 	{
 		ShowCurrentLine();
 	}
 	else
 	{
-		StopListening(true);
-		OnWitnessHeard.ExecuteIfBound();
+		OnLinesFinished();
 	}
 }
 
@@ -136,16 +211,175 @@ void UTestimonyListenerComponent::StartListening(AWitnessActor* Witness)
 
 	CurrentWitness = Witness;
 	FocusedWitness = nullptr;
-	LineIndex = 0;
 
 	if (APlayerController* Controller = GetLocalController())
 	{
 		Controller->SetIgnoreMoveInput(true);
 		MoveLockedController = Controller;
 	}
-
 	Widget->HidePrompt();
-	ShowCurrentLine();
+
+	// 이미 들은 사람에게는 남은 말만 묻는다.
+	const FWitnessTestimony& Testimony = Witness->GetTestimony();
+	if (HeardWitnessIds.Contains(Testimony.WitnessId) && !Testimony.Asks.IsEmpty())
+	{
+		OfferChoices();
+	}
+	else
+	{
+		PlayLines(Testimony.Lines, TEXT("Open"), false);
+	}
+}
+
+void UTestimonyListenerComponent::PlayLines(const TArray<FText>& NewLines, const FString& VoiceGroup, bool bNewFarewell)
+{
+	CurrentLines = NewLines;
+	CurrentVoiceGroup = VoiceGroup;
+	bSayingFarewell = bNewFarewell;
+	LineIndex = 0;
+
+	if (CurrentLines.IsEmpty())
+	{
+		OnLinesFinished();
+	}
+	else
+	{
+		ShowCurrentLine();
+	}
+}
+
+void UTestimonyListenerComponent::OnLinesFinished()
+{
+	if (bSayingFarewell)
+	{
+		StopListening(true);
+		OnWitnessHeard.ExecuteIfBound();
+	}
+	else
+	{
+		OfferChoices();
+	}
+}
+
+void UTestimonyListenerComponent::OfferChoices()
+{
+	const FWitnessTestimony& Testimony = CurrentWitness->GetTestimony();
+	OfferedAsks = FindAvailableAsks(Testimony);
+	if (OfferedAsks.IsEmpty())
+	{
+		SayFarewell();
+		return;
+	}
+
+	TArray<FTestimonyChoice> Choices;
+	for (const int32 AskIndex : OfferedAsks)
+	{
+		const FWitnessAsk& Ask = Testimony.Asks[AskIndex];
+		FTestimonyChoice& Choice = Choices.AddDefaulted_GetRef();
+		Choice.Text = Ask.Prompt;
+		if (Ask.bFree && Testimony.AskLimit > 0)
+		{
+			Choice.Note = LOCTEXT("ChoiceFree", "횟수에 들지 않음");
+		}
+	}
+	FTestimonyChoice& LeaveChoice = Choices.AddDefaulted_GetRef();
+	LeaveChoice.Text = LOCTEXT("ChoiceLeave", "이야기를 마친다");
+	LeaveChoice.bLeave = true;
+
+	const int32 AsksLeft = CountAsksLeft(Testimony);
+	const FText LeftNote = AsksLeft > 0 ? FText::Format(LOCTEXT("AsksLeft", "{0}가지 더 물을 수 있습니다"), AsksLeft) : FText::GetEmpty();
+	const FText LastLine = CurrentLines.IsEmpty() ? FText::GetEmpty() : CurrentLines.Last();
+
+	if (UStorySoundSubsystem* Sounds = GetWorld()->GetSubsystem<UStorySoundSubsystem>())
+	{
+		Sounds->StopVoice();
+	}
+	Widget->ShowChoices(Testimony.DisplayName, LeftNote, LastLine, Choices);
+	SetChoosing(true);
+}
+
+void UTestimonyListenerComponent::OnChoicePicked(int32 ChoiceIndex)
+{
+	if (!bChoosing || !CurrentWitness)
+	{
+		return;
+	}
+
+	Widget->HideChoices();
+	SetChoosing(false);
+
+	const FWitnessTestimony& Testimony = CurrentWitness->GetTestimony();
+	if (!OfferedAsks.IsValidIndex(ChoiceIndex) || !Testimony.Asks.IsValidIndex(OfferedAsks[ChoiceIndex]))
+	{
+		SayFarewell();
+		return;
+	}
+
+	const FWitnessAsk& Ask = Testimony.Asks[OfferedAsks[ChoiceIndex]];
+	Knowledge.Add(Ask.AskId);
+
+	// 목소리 묶음의 이름은 '인물.묶음'에서 점 뒤쪽이다.
+	FString WitnessPart;
+	FString VoiceGroup;
+	if (!Ask.AskId.ToString().Split(TEXT("."), &WitnessPart, &VoiceGroup))
+	{
+		VoiceGroup = Ask.AskId.ToString();
+	}
+	PlayLines(Ask.Answer, VoiceGroup, false);
+}
+
+void UTestimonyListenerComponent::SayFarewell()
+{
+	PlayLines(CurrentWitness->GetTestimony().Farewell, TEXT("Bye"), true);
+}
+
+void UTestimonyListenerComponent::SetChoosing(bool bNewChoosing)
+{
+	bChoosing = bNewChoosing;
+
+	if (bChoosing)
+	{
+		if (APlayerController* Controller = GetLocalController(); Controller && !CursorController.IsValid())
+		{
+			Controller->SetIgnoreLookInput(true);
+			Controller->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false));
+			Controller->SetShowMouseCursor(true);
+			CursorController = Controller;
+		}
+	}
+	else if (APlayerController* Controller = CursorController.Get())
+	{
+		Controller->SetIgnoreLookInput(false);
+		Controller->SetShowMouseCursor(false);
+		Controller->SetInputMode(FInputModeGameOnly());
+		CursorController.Reset();
+	}
+}
+
+int32 UTestimonyListenerComponent::CountAsksLeft(const FWitnessTestimony& Testimony) const
+{
+	int32 AskedCount = 0;
+	for (const FWitnessAsk& Ask : Testimony.Asks)
+	{
+		AskedCount += !Ask.bFree && Knowledge.Contains(Ask.AskId) ? 1 : 0;
+	}
+	return FMath::Max(Testimony.AskLimit - AskedCount, 0);
+}
+
+TArray<int32> UTestimonyListenerComponent::FindAvailableAsks(const FWitnessTestimony& Testimony) const
+{
+	const int32 AsksLeft = CountAsksLeft(Testimony);
+	TArray<int32> AvailableAsks;
+	for (int32 AskIndex = 0; AskIndex < Testimony.Asks.Num(); ++AskIndex)
+	{
+		const FWitnessAsk& Ask = Testimony.Asks[AskIndex];
+		const bool bUnlocked = Ask.RequiredKnowledge.IsNone() || Knowledge.Contains(Ask.RequiredKnowledge);
+		if (bUnlocked && !Knowledge.Contains(Ask.AskId) && (Ask.bFree || AsksLeft > 0))
+		{
+			AvailableAsks.Add(AskIndex);
+		}
+	}
+	return AvailableAsks;
 }
 
 void UTestimonyListenerComponent::ShowCurrentLine()
@@ -153,7 +387,7 @@ void UTestimonyListenerComponent::ShowCurrentLine()
 	const FWitnessTestimony& Testimony = CurrentWitness->GetTestimony();
 
 	UStorySoundSubsystem* Sounds = GetWorld()->GetSubsystem<UStorySoundSubsystem>();
-	const bool bHasVoice = Sounds && Sounds->PlayVoiceLine(Testimony.WitnessId, LineIndex, CurrentWitness->GetMouthLocation());
+	const bool bHasVoice = Sounds && Sounds->PlayVoiceLine(FString::Printf(TEXT("%s_%s_%d"), *Testimony.WitnessId.ToString(), *CurrentVoiceGroup, LineIndex + 1), CurrentWitness->GetMouthLocation());
 
 	FText SourceNote = Testimony.bHistoricalFigure
 		? LOCTEXT("HistoricalFigure", "실존 인물 · 대사는 지어낸 것입니다")
@@ -164,12 +398,13 @@ void UTestimonyListenerComponent::ShowCurrentLine()
 		SourceNote = FText::Format(LOCTEXT("MachineVoice", "{0} · AI로 만든 목소리입니다"), SourceNote);
 	}
 
-	const bool bLastLine = LineIndex == Testimony.Lines.Num() - 1;
+	const bool bLastLine = LineIndex == CurrentLines.Num() - 1 && bSayingFarewell;
 	const FText HintText = bLastLine
-		? LOCTEXT("HintFinish", "[E] 이야기 마치기")
-		: LOCTEXT("HintNext", "[E] 계속 듣기");
+		? LOCTEXT("HintFinish", "[E] 또는 클릭 · 이야기 마치기")
+		: LOCTEXT("HintNext", "[E] 또는 클릭 · 계속 듣기");
 
-	Widget->ShowLine(Testimony.DisplayName, SourceNote, Testimony.Lines[LineIndex], HintText);
+	LineShownSeconds = GetWorld()->GetRealTimeSeconds();
+	Widget->ShowLine(Testimony.DisplayName, SourceNote, CurrentLines[LineIndex], HintText);
 }
 
 void UTestimonyListenerComponent::StopListening(bool bHeardToEnd)
@@ -177,10 +412,15 @@ void UTestimonyListenerComponent::StopListening(bool bHeardToEnd)
 	if (bHeardToEnd && CurrentWitness)
 	{
 		HeardWitnessIds.Add(CurrentWitness->GetTestimony().WitnessId);
+		Knowledge.Add(CurrentWitness->GetTestimony().WitnessId);
 	}
 
+	SetChoosing(false);
 	CurrentWitness = nullptr;
+	CurrentLines.Reset();
+	OfferedAsks.Reset();
 	LineIndex = 0;
+	bSayingFarewell = false;
 
 	const UWorld* World = GetWorld();
 	if (UStorySoundSubsystem* Sounds = World ? World->GetSubsystem<UStorySoundSubsystem>() : nullptr)
@@ -196,6 +436,7 @@ void UTestimonyListenerComponent::StopListening(bool bHeardToEnd)
 
 	if (Widget)
 	{
+		Widget->HideChoices();
 		Widget->HideLine();
 	}
 }
@@ -233,9 +474,13 @@ void UTestimonyListenerComponent::RefreshPrompt()
 	}
 
 	const FWitnessTestimony& Testimony = FocusedWitness->GetTestimony();
-	const FText PromptFormat = HeardWitnessIds.Contains(Testimony.WitnessId)
-		? LOCTEXT("PromptAgain", "[E] {0} · 다시 듣기")
-		: LOCTEXT("PromptListen", "[E] {0} · 이야기 듣기");
+	FText PromptFormat = LOCTEXT("PromptListen", "[E] {0} · 이야기 듣기");
+	if (HeardWitnessIds.Contains(Testimony.WitnessId))
+	{
+		PromptFormat = FindAvailableAsks(Testimony).IsEmpty()
+			? LOCTEXT("PromptAgain", "[E] {0} · 다시 말 걸기")
+			: LOCTEXT("PromptMore", "[E] {0} · 더 이야기하기");
+	}
 	Widget->ShowPrompt(FText::Format(PromptFormat, Testimony.DisplayName));
 }
 
@@ -302,6 +547,7 @@ bool UTestimonyListenerComponent::EnsureWidget()
 		return false;
 	}
 
+	Widget->OnChoicePicked.BindUObject(this, &UTestimonyListenerComponent::OnChoicePicked);
 	Widget->AddToViewport();
 	return true;
 }

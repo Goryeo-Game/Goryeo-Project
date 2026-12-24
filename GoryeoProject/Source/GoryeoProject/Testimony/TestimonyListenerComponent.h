@@ -10,8 +10,9 @@ class UEnhancedInputComponent;
 class UInputAction;
 class UInputMappingContext;
 class UTestimonyWidget;
+struct FWitnessTestimony;
 
-/** 앞에 있는 증언자를 찾고, E 키로 이야기를 듣게 해 준다. */
+/** 앞에 있는 증언자를 찾고, E 키로 이야기를 듣고, 물어볼 말을 고르게 해 준다. */
 UCLASS(ClassGroup=(Goryeo), meta=(BlueprintSpawnableComponent))
 class UTestimonyListenerComponent : public UActorComponent
 {
@@ -35,6 +36,9 @@ public:
 	/** 끝까지 들은 사람들. 기록책에서 고를 수 있는 사람이 된다. */
 	const TSet<FName>& GetHeardWitnessIds() const { return HeardWitnessIds; }
 
+	/** 지금까지 알게 된 것. 이야기를 들은 사람의 이름과 물어본 말의 이름이 들어 있다. */
+	const TSet<FName>& GetKnowledge() const { return Knowledge; }
+
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 protected:
@@ -48,8 +52,27 @@ protected:
 private:
 
 	void OnInteract();
+
+	/** 듣는 동안 마우스를 눌렀을 때. 말을 거는 데에는 쓰지 않는다. */
+	void OnAdvance();
+	void OnNumberPressed(int32 ChoiceIndex);
+	void OnHighlightMoved(int32 Step);
+	void SkipToNextLine();
 	void StartListening(AWitnessActor* Witness);
+	void PlayLines(const TArray<FText>& NewLines, const FString& VoiceGroup, bool bNewFarewell);
 	void ShowCurrentLine();
+	void OnLinesFinished();
+
+	/** 물어볼 말이 남아 있으면 고르게 하고, 없으면 헤어진다. */
+	void OfferChoices();
+	void OnChoicePicked(int32 ChoiceIndex);
+	void SayFarewell();
+	void SetChoosing(bool bNewChoosing);
+
+	/** 이 사람에게 지금 고를 수 있는 말들의 번호 */
+	TArray<int32> FindAvailableAsks(const FWitnessTestimony& Testimony) const;
+	int32 CountAsksLeft(const FWitnessTestimony& Testimony) const;
+
 	void StopListening(bool bHeardToEnd);
 
 	AWitnessActor* FindWitnessInView() const;
@@ -61,6 +84,18 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> InteractAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> AdvanceAction;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UInputAction>> NumberActions;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> HighlightUpAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> HighlightDownAction;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> InteractContext;
@@ -78,6 +113,20 @@ private:
 	TWeakObjectPtr<APlayerController> MoveLockedController;
 
 	TSet<FName> HeardWitnessIds;
+	TSet<FName> Knowledge;
+
+	/** 지금 듣고 있는 말의 묶음 */
+	TArray<FText> CurrentLines;
+	FString CurrentVoiceGroup;
 	int32 LineIndex = 0;
+	bool bSayingFarewell = false;
+	/** 이 말을 보여 준 때. 잘못 두 번 눌러 말을 놓치지 않게 한다. */
+	double LineShownSeconds = 0.0;
+
+	/** 고르는 화면에 늘어놓은 말들의 번호 */
+	TArray<int32> OfferedAsks;
+	bool bChoosing = false;
+	/** 고르는 동안 마우스를 보여 준 컨트롤러 */
+	TWeakObjectPtr<APlayerController> CursorController;
 	bool bSuspended = false;
 };

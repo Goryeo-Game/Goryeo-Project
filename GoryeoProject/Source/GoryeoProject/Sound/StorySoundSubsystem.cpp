@@ -60,12 +60,11 @@ void UStorySoundSubsystem::StartPlace(const FString& MusicFile, const TArray<FVe
 	}
 }
 
-bool UStorySoundSubsystem::PlayVoiceLine(FName WitnessId, int32 LineIndex, const FVector& MouthLocation)
+bool UStorySoundSubsystem::PlayVoiceLine(const FString& VoiceName, const FVector& MouthLocation)
 {
 	CutVoice();
 
-	const FString VoiceFile = FString::Printf(TEXT("Voices/%s_%d.wav"), *WitnessId.ToString(), LineIndex + 1);
-	UStorySoundWave* Voice = UStorySoundWave::Load(this, VoiceFile, false);
+	UStorySoundWave* Voice = UStorySoundWave::Load(this, FString::Printf(TEXT("Voices/%s.wav"), *VoiceName), false);
 	if (!Voice)
 	{
 		return false;
