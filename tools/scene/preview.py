@@ -1,6 +1,6 @@
 import os,bpy,pickle,sys,numpy as np,math,mathutils
 FIRE=bool(os.environ.get('FIRE'));D=pickle.load(open('fire.pkl' if FIRE else 'scene.pkl','rb')); args=sys.argv[1:]
-views={'paper1':((886,100,50),(930,129,2)),'paper1f':((640,30,164),(930,128,20)),'jar':((2760,40,160),(3060,-170,60)),'elder':((4120,40,160),(4460,-150,70)),'w3':((3300,-60,160),(3640,30,70)),'wreck':((1180,-60,160),(1560,40,70)),'look':((2150,-120,160),(1200,60,150)),'p1':((1085,-40,156),(1006,-168,118)),'p2':((3018,-130,160),(2972,-306,122)),'p3':((1625,20,145),(1640,140,98)),'p4':((650,20,166),(830,57,125)),'wall':((1250,40,164),(1500,-250,110)),'start':((60,0,164),(900,10,170)),'gate':((880,40,164),(1090,-600,120)),'child':((1330,20,164),(1720,170,130)),'cart':((1560,-60,164),(2100,110,95)),'gran':((2560,-90,164),(2900,-560,165)),
+views={'s1':((1052,-282,158),(1165,-318,120)),'s2':((2810,-640,250),(2600,-600,175)),'g1':((1066,-290,158),(1172,-296,126)),'g2':((1100,-290,132),(1174,-300,116)),'k1':((2520,-40,160),(2890,-420,130)),'k2':((2855,-520,255),(2590,-650,140)),'k3':((2720,-600,255),(2590,-640,140)),'k4':((2855,-330,165),(2855,-500,190)),'door':((1062,-170,150),(1166,-300,112)),'door2':((1000,-150,150),(1150,-310,110)),'grin':((2855,-440,235),(2855,-700,190)),'grout':((2820,-150,165),(2855,-640,190)),'paper1':((886,100,50),(930,129,2)),'paper1f':((640,30,164),(930,128,20)),'jar':((2760,40,160),(3060,-170,60)),'elder':((4120,40,160),(4460,-150,70)),'w3':((3300,-60,160),(3640,30,70)),'wreck':((1180,-60,160),(1560,40,70)),'look':((2150,-120,160),(1200,60,150)),'p1':((1085,-40,156),(1006,-168,118)),'p2':((3018,-130,160),(2972,-306,122)),'p3':((1625,20,145),(1640,140,98)),'p4':((650,20,166),(830,57,125)),'wall':((1250,40,164),(1500,-250,110)),'start':((60,0,164),(900,10,170)),'gate':((880,40,164),(1090,-600,120)),'child':((1330,20,164),(1720,170,130)),'cart':((1560,-60,164),(2100,110,95)),'gran':((2560,-90,164),(2900,-560,165)),
 'end':((4250,30,164),(5250,10,190)),'back':((3300,40,164),(1900,60,150)),'yard':((1060,-430,164),(1080,-1000,150)),'top':((-700,-1500,1500),(1500,0,0)),'roof':((3500,-60,164),(3950,420,300)),'top2':((2000,-1900,1500),(3300,200,0))}
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene
 HAZE=((.040,.0150,.0075),.032)                       # 불빛을 받은 연기의 빛깔과 짙기(1m마다)
@@ -23,12 +23,13 @@ def mat(n,q):
     mr=N('ShaderNodeMapRange');mr.interpolation_type='SMOOTHSTEP';e=1.62-q['snow'];mr.inputs[1].default_value=e;mr.inputs[2].default_value=e+.22;L(ma.outputs[0],mr.inputs[0])
     mx=N('ShaderNodeMix');mx.data_type='RGBA';L(mr.outputs[0],mx.inputs[0]);L(mul.outputs[2],mx.inputs[6]);mx.inputs[7].default_value=(.62,.67,.74,1)
     if q['snow']<=0: mx.inputs[0].default_value=0;t.links.remove(mx.inputs[0].links[0])
-    p=N('ShaderNodeBsdfPrincipled');L(mx.outputs[2],p.inputs['Base Color']);L(b.outputs[1],p.inputs['Roughness']);L(nm.outputs[0],p.inputs['Normal']);p.inputs['Specular IOR Level'].default_value=.4
+    p=N('ShaderNodeBsdfPrincipled');L(mx.outputs[2],p.inputs['Base Color']);L(b.outputs[1],p.inputs['Roughness']);L(nm.outputs[0],p.inputs['Normal']);p.inputs['Specular IOR Level'].default_value=.05 if n=='ink' else .4
     p.inputs['Metallic'].default_value=q.get('metal',0)
     if q.get('skin'): p.inputs['Subsurface Weight'].default_value=.25;p.inputs['Subsurface Radius'].default_value=(1,.35,.18);p.inputs['Subsurface Scale'].default_value=.006
     if q['emit']>0: L(mul.outputs[2],p.inputs['Emission Color']);p.inputs['Emission Strength'].default_value=q['emit']
     o=N('ShaderNodeOutputMaterial');L(haze(t,p.outputs[0]) if FIRE else p.outputs[0],o.inputs[0]);return m
 M={n:mat(n,q) for n,q in D['s'].items()}
+D['m']=[m for m in D['m'] if not(os.environ.get('HIDE') and os.environ['HIDE'] in m[0])]
 F=np.array([1,-1,1.])*.01
 for n,sf,v,nn,uv,f,I in D['m']:
     me=bpy.data.meshes.new(n);vv=v*F;ff=f   # 거울 뒤집기로 앞면이 맞는다

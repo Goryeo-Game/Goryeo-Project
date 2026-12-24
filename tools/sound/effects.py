@@ -20,9 +20,30 @@ def fill(): r=np.random.default_rng(5);n=int(1.5*SR);t=np.arange(n)/SR;e=np.clip
 def pour():
     r=np.random.default_rng(6);n=int(2.8*SR);t=np.arange(n)/SR;s=bp(r.normal(size=n),500,6500,1);s/=s.std();hiss=sosfilt(butter(2,2600,'high',fs=SR,output='sos'),r.normal(size=n));hiss/=hiss.std();return s*env(n,.02,.22)*.35+bubbles(n,r,60,300,1200,1)*np.exp(-t/.5)*.25+hiss*np.clip((t-.10)/.12,0,1)*np.exp(-t/.75)*.16*(1+.4*lp(r.normal(size=n),20,1)*20)
 def paper(): r=np.random.default_rng(7);n=int(.9*SR);y=np.zeros(n);[y.__setitem__(slice(i,i+900),y[i:i+900]+bp(r.normal(size=900),1800,8000,1)*np.exp(-np.arange(900)/r.uniform(60,300))*r.uniform(.2,1)) for i in r.integers(0,n-1000,60)];return y*np.hanning(n)**.5
+def palm():
+    """먹 묻은 손바닥으로 나무 문을 꾹 누르는 소리"""
+    r=np.random.default_rng(31);n=int(.9*SR);u=np.arange(n)/SR;k=np.sin(2*np.pi*np.cumsum(92+70*np.exp(-u/.018))/SR)*np.exp(-u/.055)+lp(r.normal(size=n),900,1)*env(n,.002,.022)*5+.35*np.sin(2*np.pi*214*u)*np.exp(-u/.035);c=np.zeros(n);i=int(.42*SR);m=n-i;c[i:]=bp(r.normal(size=m),700,2600,1)*env(m,.05,.07)*.5;return k+c
+def brush(seed):
+    """마른 나무 위를 스치는 붓"""
+    r=np.random.default_rng(seed);n=int(.42*SR);y=np.zeros(n)
+    for a,l in((.0,.20),(.20,.18)): i=int(a*SR);m=int(l*SR*r.uniform(.8,1.1));m=min(m,n-i);y[i:i+m]+=bp(r.normal(size=m),r.uniform(900,1300),r.uniform(3600,5200),1)*np.hanning(m)**.8*(.6+.5*np.abs(lp(r.normal(size=m),70,1))*8)*r.uniform(.6,1)
+    return y
+def charcoal():
+    """숯 조각으로 나무에 또박또박 긋는 소리"""
+    r=np.random.default_rng(41);n=int(2.9*SR);y=np.zeros(n);at=.15
+    for k in range(9): m=int(r.uniform(.13,.26)*SR);i=int(at*SR);m=min(m,n-i);g=bp(r.normal(size=m),1500,5200,1)*np.hanning(m)**.5*(np.abs(lp(r.normal(size=m),120,1))*9+.25);t=np.zeros(m);q=min(m,int(.03*SR));t[:q]=bp(r.normal(size=q),300,900,1)*np.exp(-np.arange(q)/(.006*SR))*1.6;y[i:i+m]+=(g+t)*r.uniform(.6,1);at+=m/SR+r.uniform(.05,.16)*(2. if k==4 else 1.)
+    return y
+def fall():
+    """불붙은 들보가 마루로 떨어지는 소리"""
+    r=np.random.default_rng(51);n=int(2.6*SR);u=np.arange(n)/SR;y=bp(r.normal(size=n),180,900,1)*np.clip(u/.30,0,1)**3*(u<.34)*.5
+    for a,g,f in((.33,1.,46),(.42,.7,61),(.58,.45,74),(.83,.25,88)): i=int(a*SR);m=n-i;v=np.arange(m)/SR;y[i:]+=g*(np.sin(2*np.pi*np.cumsum(f+55*np.exp(-v/.03))/SR)*np.exp(-v/.19)+lp(r.normal(size=m),1300,1)*np.exp(-v/.05)*3.4+bp(r.normal(size=m),900,4200,1)*np.exp(-v/.035)*.7)
+    for _ in range(46): i=int(r.uniform(.45,2.3)*SR);m=int(.03*SR);y[i:i+m]+=bp(r.normal(size=m),1200,6500,1)*np.exp(-np.arange(m)/(.004*SR))*r.uniform(.05,.4)*np.exp(-(i/SR-.45)/.9)
+    return y
 def save(k,x,db):
     f=int(.01*SR);x[:f]*=np.linspace(0,1,f);x[-f*4:]*=np.linspace(1,0,f*4);a=abs(x)>abs(x).max()*.05;x=np.tanh(x*10**(db/20)/np.sqrt((x[a]**2).mean()));sf.write(f'out/Effects/{k}.wav',x.astype('f4'),SR,subtype='PCM_16');print(k,round(len(x)/SR,2),round(abs(x).max(),2))
 if __name__=='__main__':
     for i,(s,f) in enumerate(((11,150),(12,142),(13,158))): save(f'Cough_{i+1}',cough(s,f),-15)
     for i in range(3): save(f'Beam_{i+1}',beam(20+i,i/2),-16)
     save('Water_Fill',fill(),-20);save('Water_Pour',pour(),-16);save('Paper',paper(),-24)
+    save('Palm',palm(),-15);save('Charcoal',charcoal(),-23);save('Beam_Fall',fall(),-12)
+    for i in range(3): save(f'Brush_{i+1}',brush(60+i),-27)

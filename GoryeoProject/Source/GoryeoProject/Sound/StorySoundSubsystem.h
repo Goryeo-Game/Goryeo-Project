@@ -44,6 +44,9 @@ public:
 	/** 이 사람이 지금 내는 목소리의 크기 (0~1). 말하지 않으면 0 */
 	float GetVoiceLoudness(const FString& SpeakerId) const;
 
+	/** 지금 말 한 마디의 전체 길이. 말하지 않으면 0 */
+	float GetVoiceSeconds() const;
+
 	/** 하던 말을 멈추고 음악을 원래 크기로 되돌린다. */
 	void StopVoice();
 

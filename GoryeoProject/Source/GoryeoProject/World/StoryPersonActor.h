@@ -29,10 +29,21 @@ public:
 	/** 목표 쪽으로 몸을 돌리며 걷는다. 닿으면 true. 부르지 않은 때에는 멈춰 선다. */
 	bool WalkToward(const FVector& Target, float Speed, float DeltaTime);
 
+	/** 그 자리에 선 채 목표 쪽으로 몸을 돌린다. 거의 마주 보면 true */
+	bool TurnToward(const FVector& Target, float DeltaTime);
+
+	/** 발밑의 바닥이나 계단에 높이를 맞춘다. */
+	void StandOnFloor(float DeltaTime, const AActor* IgnoredActor);
+
+	/** 다른 자리로 곧바로 옮겨 목표 쪽을 보게 한다. */
+	void PlaceAt(const FVector& NewLocation, const FVector& Target);
+
 	virtual void Tick(float DeltaTime) override;
 
 private:
 
+	/** 몸이 향한 쪽을 재질에 알린다. */
+	void UpdateFacing();
 	void UpdateBlink(float DeltaTime);
 	void UpdateGaze(float DeltaTime, const FVector& ViewLocation, bool bSpeaking);
 

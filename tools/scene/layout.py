@@ -45,7 +45,12 @@ def granary(o,yaw,L,D,H,key):
     for k in range(3): box(w,F.p(0,-D-52-26*k,z0-4-24*k),(120,25,7),F.R,1,120);[beam(w,F.p(sx*50,-D-52-26*k,0),F.p(sx*50,-D-52-26*k,z0-8-24*k),9,9,1) for sx in(-1,1)]
     tiled_roof(F,L,D,z0+H+22,z0+H+D*.95+52,key)
     for x,y in((-150,40),(-150,90),(-100,95),(130,30),(135,85),(190,60)): R=F.R@Rz(rng.normal()*9)@Ry(90);S.put('sack',F.p(x,y,z0+40),R);S.put('sackrope',F.p(x,y,z0+40),R)
-    lantern(F.p(38,-20,z0+H-34),9,900);S.solid(F.p(0,20,(z0+H)/2+40),(L,2*D-10,z0+H+80),yaw);S.solid(F.p(0,-D-20,z0/2+4),(L,44,z0+20),yaw)
+    lantern(F.p(38,-20,z0+H-34),9,900);S.solid(F.p(0,-D-20,z0/2+4),(L,44,z0+20),yaw)
+    if FIRE:                                            # 불타는 골목에서는 안으로 들어갈 수 있다: 바닥과 벽을 따로 막는다
+        zt=z0+20;S.solid(F.p(0,0,zt/2),(L,2*D+10,zt),yaw);S.solid(F.p(0,D+4,zt/2+170),(L+20,22,340),yaw)
+        for s in(-1,1): S.solid(F.p(s*(L/2+4),0,zt/2+170),(22,2*D+10,340),yaw);S.solid(F.p(s*(L/3+2),-D,zt/2+170),(L/3-16,24,340),yaw)
+        for x,y,a,b in((153,62,150,104),(-134,72,140,110)): S.solid(F.p(x,y,zt+28),(a,b,56),yaw)
+    else: S.solid(F.p(0,20,(z0+H)/2+40),(L,2*D-10,z0+H+80),yaw)
     for k in range(3): S.solid(F.p(0,-D-52-26*k,(z0-24*k)/2),(120,27,z0-24*k),yaw)
     return F
 G=granary((2855,-650,0),180,620,175,205,'gran');pile('sacks',A(3190,-400,0));pile('sacks',A(2470,-470,0))
@@ -106,7 +111,7 @@ def npc_surfaces():
     for n,t,c,r,b in re.findall(r"T\('(\w+)','(\w+)',(\([^)]*\))(?:,([\d.]+))?(?:,([\d.]+))?\)",open('dress.py').read()):
         S.surface('n_'+n,t,ast.literal_eval(c),float(r or 1),0,0,.6 if t=='hemp' else 1.,metal=.85 if n.startswith('armor') or n=='brass' else 0)
 if os.environ.get('PEOPLE'): npc_surfaces();S.surface('n_eye','eye')
-CAST=(('OpenGateGrandmother',(1010,-160,0),65,'grandmother'),('ChildLearningLetters',(958,-128,0),40,'child')) if FIRE else (('JiChaemun',(830,55,0),180,'general'),('OpenGateGrandmother',(1010,-160,0),65,'grandmother'),('GranaryKeeper',(2975,-300,0),80,'keeper'),('ChildLearningLetters',(1640,140,0),-100,'child'))
+CAST=(('OpenGateGrandmother',(1010,-160,0),65,'grandmother'),('ChildLearningLetters',(958,-128,0),40,'child'),('GranaryKeeper',(2985,-215,0),-125,'keeper')) if FIRE else (('JiChaemun',(830,55,0),180,'general'),('OpenGateGrandmother',(1010,-160,0),65,'grandmother'),('GranaryKeeper',(2975,-300,0),80,'keeper'),('ChildLearningLetters',(1640,140,0),-100,'child'))
 PEOPLE=bool(os.environ.get('PEOPLE'))                       # 미리보기에서만 사람을 장소에 함께 세운다. 게임은 People 폴더의 파일을 쓴다.
 for n,p,y,k in CAST:
     S.mark(n,p,y);F=Frame(p,y)

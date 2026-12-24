@@ -63,7 +63,55 @@ TArray<FRescueNeighbor> GaegyeongRescue::GetNeighbors()
 		Elder.BlockingFires = { 10, 11 };
 	}
 
+	{
+		FRescueNeighbor& Grandmother = Neighbors.AddDefaulted_GetRef();
+		Grandmother.NeighborId = TEXT("OpenGateGrandmother");
+		Grandmother.DisplayName = LOCTEXT("OpenGateGrandmother_Name", "대문을 잠그지 않는 할머니");
+		Grandmother.SafeLine = LOCTEXT("OpenGateGrandmother_Safe_1", "문은 안 잠갔네. 그럼 됐지.");
+		Grandmother.SavedNote = LOCTEXT("OpenGateGrandmother_Saved", "할머니는 대문에 손을 찍어 두고, 돌이의 손을 잡고 떠났다.");
+		Grandmother.WalkSpeed = 215.0f;
+		Grandmother.bStoryPerson = true;
+	}
+
+	{
+		FRescueNeighbor& Keeper = Neighbors.AddDefaulted_GetRef();
+		Keeper.NeighborId = TEXT("GranaryKeeper");
+		Keeper.DisplayName = LOCTEXT("GranaryKeeper_Name", "창고를 연 창고지기");
+		Keeper.SafeLine = LOCTEXT("GranaryKeeper_Safe_1", "열일곱 집일세. 한 집도 빠뜨리면 안 되네.");
+		Keeper.SavedNote = LOCTEXT("GranaryKeeper_Saved", "창고지기는 살았고, 장부는 탔다. 그 일을 아는 것은 이제 그와 나뿐이다.");
+		Keeper.WalkSpeed = 285.0f;
+		Keeper.bStoryPerson = true;
+	}
+
 	return Neighbors;
+}
+
+TMap<FName, FStoryLine> GaegyeongRescue::GetStoryLines()
+{
+	const FText Me = LOCTEXT("Me", "나");
+	const FText Grandmother = LOCTEXT("GrandmotherShort", "할머니");
+	const FText Child = LOCTEXT("ChildShort", "돌이");
+	const FText Keeper = LOCTEXT("KeeperShort", "창고지기");
+
+	TMap<FName, FStoryLine> Lines;
+
+	// 할머니의 대문
+	Lines.Add(TEXT("ChildLearningLetters_Lost_1"), { Child, LOCTEXT("ChildLearningLetters_Lost_1", "글자가 다 없어졌어요. 다시 쓰려고 했는데.") });
+	Lines.Add(TEXT("OpenGateGrandmother_Refuse_1"), { Grandmother, LOCTEXT("OpenGateGrandmother_Refuse_1", "나는 안 가네. 내가 없으면 그 아이를 누가 맞아 주겠나.") });
+	Lines.Add(TEXT("Me_Write_1"), { Me, LOCTEXT("Me_Write_1", "어디로 가시는지 대문에 적어 두겠습니다.") });
+	Lines.Add(TEXT("OpenGateGrandmother_Ink_1"), { Grandmother, LOCTEXT("OpenGateGrandmother_Ink_1", "그 아이는 글을 모르는데, 내가 남긴 줄 어찌 알겠나. 그 먹, 이리 줘 보게.") });
+	Lines.Add(TEXT("OpenGateGrandmother_Palm_1"), { Grandmother, LOCTEXT("OpenGateGrandmother_Palm_1", "이 손은 알아볼 걸세. 돌아, 내 손 꼭 잡아라.") });
+	Lines.Add(TEXT("ChildLearningLetters_Wait_1"), { Child, LOCTEXT("ChildLearningLetters_Wait_1", "잠깐만요, 할머니. 금방이면 돼요.") });
+	Lines.Add(TEXT("OpenGateGrandmother_NewShoes_1"), { Grandmother, LOCTEXT("OpenGateGrandmother_NewShoes_1", "아껴서 뭐 하겠나. 먼 길 가라고 삼아 준 것을.") });
+
+	// 창고지기와 장부
+	Lines.Add(TEXT("Me_Stop_1"), { Me, LOCTEXT("Me_Stop_1", "들어가면 안 됩니다!") });
+	Lines.Add(TEXT("GranaryKeeper_Run_1"), { Keeper, LOCTEXT("GranaryKeeper_Run_1", "장부가 안에 있네! 그게 없으면 저 사람들이 다 도둑이 돼!") });
+	Lines.Add(TEXT("GranaryKeeper_Call_1"), { Keeper, LOCTEXT("GranaryKeeper_Call_1", "콜록, 콜록. 분명히 여기 두었는데.") });
+	Lines.Add(TEXT("GranaryKeeper_Call_2"), { Keeper, LOCTEXT("GranaryKeeper_Call_2", "나는 됐네! 장부부터 찾아야 해!") });
+	Lines.Add(TEXT("GranaryKeeper_Refuse_1"), { Keeper, LOCTEXT("GranaryKeeper_Refuse_1", "놓게. 조금만 더 가면 되네.") });
+	Lines.Add(TEXT("Me_Promise_1"), { Me, LOCTEXT("Me_Promise_1", "제가 적겠습니다. 제가 들었습니다.") });
+	return Lines;
 }
 
 TArray<FRescuePaper> GaegyeongRescue::GetPapers()

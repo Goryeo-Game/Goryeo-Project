@@ -150,6 +150,11 @@ float UStorySoundSubsystem::GetVoiceLoudness(const FString& SpeakerId) const
 	return IsSpeaking(SpeakerId) ? VoiceWave->GetLoudnessAt(GetWorld()->GetTimeSeconds() - VoiceStartSeconds) : 0.0f;
 }
 
+float UStorySoundSubsystem::GetVoiceSeconds() const
+{
+	return VoiceWave ? VoiceWave->GetFileSeconds() : 0.0f;
+}
+
 void UStorySoundSubsystem::StopVoice()
 {
 	CutVoice();

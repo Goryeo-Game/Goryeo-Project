@@ -309,6 +309,12 @@ void URescueWidget::ShowSpeech(const FText& SpeakerName, const FText& LineText, 
 	SpeechTimeLeft = Seconds;
 }
 
+void URescueWidget::HideSpeech()
+{
+	SpeechTimeLeft = 0.0f;
+	SpeechPanel->SetVisibility(ESlateVisibility::Collapsed);
+}
+
 void URescueWidget::ShowNote(const FText& Title, const FText& Body, float Seconds, UTexture2D* Picture)
 {
 	NotePicture->SetVisibility(Picture ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
@@ -415,7 +421,7 @@ void URescueWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	UpdatePaper(InDeltaTime);
 
 	ShownSmoke = FMath::FInterpTo(ShownSmoke, WantedSmoke, InDeltaTime, 2.5f);
-	SmokeCover->SetBrushColor(RescueWidgetStyle::Smoke.CopyWithNewOpacity(ShownSmoke));
+	SmokeCover->SetBrushColor(RescueWidgetStyle::Smoke.CopyWithNewOpacity(FMath::Max(ShownSmoke, Gust * 0.985f)));
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -20,9 +20,10 @@
 - `fire_tex.py`: 움직이는 그림(`fire_book.png`, `smoke_book.png`)과 숯, 재가 앉은 땅의 질감
 - `burn.py`: 타는 집, 무너진 들보, 불길을 놓는 부품
 - `fire_layout.py`: 불타는 골목에만 있는 배치
-- 장면 파일의 묶음 번호: 1~3은 들보 더미, 10과 11은 노인을 가둔 불, 21~24는 흩어진 글을 비추는 빛. 이름이 `prop_`으로 시작하는 모양은 게임에서 따로 움직인다.
+- `gate_ink.py`: 할머니 집 대문에 남기는 글과 손바닥 자국. `fire_layout.py`가 불러 쓴다. 이름은 `AlleyStoryComponent.cpp`에서 찾는 이름과 같아야 한다. `mapbox_earcut` 패키지가 더 필요하다.
+- 장면 파일의 묶음 번호: 1~3은 들보 더미, 4는 창고 문을 막는 들보, 10과 11은 노인을 가둔 불, 21~24는 흩어진 글을 비추는 빛. 이름이 `prop_`으로 시작하는 모양은 게임에서 따로 움직인다.
 - `papers.py`: 주운 글을 펼친 종이 그림. `python3 papers.py <GaegyeongRescue.cpp 경로>`로 코드에 적힌 문장을 그대로 쓴다. 결과 `Paper_1.png`~`Paper_4.png`를 `SceneData/Portraits`에 복사한다. 글씨는 나눔손글씨 붓(SIL Open Font License 1.1)과 Noto Serif CJK(SIL Open Font License 1.1)다. 글을 고치면 다시 만든다.
-- `walk.py`: 막힌 자리를 피해 갈 수 있는 곳을 확인한다. `python3 walk.py fire.pkl`은 들보를 치우기 전, `open`을 붙이면 치운 뒤다.
+- `walk.py`: 막힌 자리를 피해 갈 수 있는 곳을 확인한다. `python3 walk.py fire.pkl`은 들보를 치우기 전, `open`을 붙이면 치운 뒤다. 계단과 창고 마루처럼 높이가 있는 곳은 `python3 walk3.py fire.pkl 55 open`으로 살핀다.
 - 순서: `flame` → `fire_tex.py` → `FIRE=1 export.py` → `GaegyeongFire.scene`과 새 질감을 `SceneData`에 복사
 
 ## 인물

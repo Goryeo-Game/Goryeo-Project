@@ -46,6 +46,11 @@ public:
 	void SetBreath(float BreathLeft, float SmokeDensity);
 
 	void ShowSpeech(const FText& SpeakerName, const FText& LineText, float Seconds);
+	void HideSpeech();
+
+	/** 짙은 연기가 화면을 훑고 지나가게 한다. (0~1) */
+	void SetGust(float NewGust) { Gust = NewGust; }
+
 	/** 그림을 주면 글 위에 함께 보인다. */
 	void ShowNote(const FText& Title, const FText& Body, float Seconds, UTexture2D* Picture = nullptr);
 
@@ -153,4 +158,5 @@ private:
 	float NoteTimeLeft = 0.0f;
 	float ShownSmoke = 0.0f;
 	float WantedSmoke = 0.0f;
+	float Gust = 0.0f;
 };

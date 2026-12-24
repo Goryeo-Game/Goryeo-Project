@@ -34,6 +34,7 @@ namespace PlaceMaterials
 	const FName RoughnessParameter(TEXT("RoughnessScale"));
 	const FName EmissiveParameter(TEXT("Emissive"));
 	const FName BumpParameter(TEXT("Bump"));
+	const FName SpecularParameter(TEXT("Specular"));
 	const FName MetallicParameter(TEXT("Metallic"));
 	const FName FrameParameter(TEXT("Frame"));
 	const FName NextFrameParameter(TEXT("NextFrame"));
@@ -298,6 +299,7 @@ namespace PlaceMaterials
 		UMaterialExpressionScalarParameter* Emissive = AddScalar(Material, EmissiveParameter, 0.0f);
 		UMaterialExpressionScalarParameter* Bump = AddScalar(Material, BumpParameter, 1.0f);
 		UMaterialExpressionScalarParameter* Metallic = AddScalar(Material, MetallicParameter, 0.0f);
+		UMaterialExpressionScalarParameter* Specular = AddScalar(Material, SpecularParameter, 0.5f);
 
 		// 위를 보는 면에 눈을 얹고, 질감의 높낮이로 가장자리를 흩뜨린다.
 		UMaterialExpressionCustom* SnowMask = AddExpression<UMaterialExpressionCustom>(Material);
@@ -341,6 +343,7 @@ namespace PlaceMaterials
 		Inputs->Normal.Connect(0, SurfaceNormal);
 		Inputs->Roughness.Connect(0, FinalRoughness);
 		Inputs->Metallic.Connect(0, Metallic);
+		Inputs->Specular.Connect(0, Specular);
 		Inputs->EmissiveColor.Connect(0, FinalEmissive);
 
 		if (bPerson)
@@ -488,6 +491,8 @@ namespace PlaceMaterials
 			Instance->SetScalarParameterValue(EmissiveParameter, Surface.Emissive);
 			Instance->SetScalarParameterValue(BumpParameter, Surface.Bump);
 			Instance->SetScalarParameterValue(MetallicParameter, Surface.Metallic);
+			// 마른 먹은 빛을 거의 되비치지 않아 불빛 아래에서도 검게 남는다.
+			Instance->SetScalarParameterValue(SpecularParameter, Surface.Name == TEXT("ink") ? 0.06f : 0.5f);
 			return Instance;
 		}
 #endif

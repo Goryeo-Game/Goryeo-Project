@@ -12,6 +12,7 @@ class AStoryPersonActor;
 class AStoryPlaceActor;
 class UStaticMeshComponent;
 class UStorySoundSubsystem;
+class UAlleyStoryComponent;
 class UTestimonyListenerComponent;
 class URescueWidget;
 
@@ -42,6 +43,8 @@ private:
 	{
 		/** 이미 떠나서 이곳에 없다 */
 		Absent,
+		/** 이야기 장면을 마칠 때까지 제자리에 있다 */
+		Waiting,
 		Calling,
 		Following,
 		/** 문을 지나 큰길로 나가는 중 */
@@ -80,6 +83,10 @@ private:
 		int32 Group = 0;
 		int32 MovedStages = 0;
 		bool bCleared = false;
+		/** 아직 떨어지지 않아 보이지 않는다. 창고 문을 막는 들보만 그렇다. */
+		bool bWaiting = false;
+		/** 위에서 떨어진 정도 (0~1) */
+		float FallAmount = 1.0f;
 	};
 
 	enum class EActionKind : uint8
@@ -90,6 +97,8 @@ private:
 		FillBucket,
 		PourWater,
 		PickPaper,
+		/** 이야기 장면의 일. Index는 EAlleyStoryAction이다. */
+		Story,
 		Leave
 	};
 
@@ -105,6 +114,13 @@ private:
 	void SetupBarriers();
 	void SetupNeighbors();
 	void SetupPapers();
+
+	/** 창고지기가 뛰어든 뒤 창고 문으로 들보를 떨어뜨린다. */
+	void BlockGranary();
+	/** 이야기 장면을 마친 사람이 플레이어를 따라나선다. */
+	void StartFollowing(FName NeighborId);
+	/** 이야기 장면이 이어지는 동안의 키. 장면이 키를 쓰면 true */
+	bool UpdateStoryKeys(bool bKeyDown, float DeltaTime);
 
 	void UpdateBreath(float DeltaTime);
 	void UpdateStance(float DeltaTime);
@@ -150,6 +166,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<URescueWidget> Widget;
+
+	UPROPERTY()
+	TObjectPtr<UAlleyStoryComponent> Story;
 
 	TArray<FBarrier> Barriers;
 	TArray<FNeighbor> Neighbors;

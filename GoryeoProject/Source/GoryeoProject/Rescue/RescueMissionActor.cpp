@@ -9,6 +9,7 @@
 #include "GoryeoProject.h"
 #include "GoryeoProjectCharacter.h"
 #include "InputCoreTypes.h"
+#include "Rescue/AlleyStoryComponent.h"
 #include "Rescue/RescueWidget.h"
 #include "Sound/StorySoundSubsystem.h"
 #include "Testimony/TestimonyListenerComponent.h"
@@ -21,7 +22,11 @@
 
 namespace RescueSettings
 {
-	constexpr int32 BarrierCount = 3;
+	/** 골목을 막은 들보 더미 셋과, 창고 문을 막는 들보 하나 */
+	constexpr int32 BarrierCount = 4;
+	constexpr int32 GranaryGroup = 4;
+	constexpr float BeamFallSeconds = 0.42f;
+	constexpr double BeamFallHeight = 175.0;
 	/** 들보 더미 하나를 몇 번에 나누어 치우는지 */
 	constexpr int32 StagesPerBarrier = 3;
 	constexpr float PushSeconds = 1.1f;
@@ -55,6 +60,7 @@ namespace RescueSettings
 ARescueMissionActor::ARescueMissionActor()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	Story = CreateDefaultSubobject<UAlleyStoryComponent>(TEXT("Story"));
 }
 
 void ARescueMissionActor::Begin(AStoryPlaceActor* NewPlace, AGoryeoProjectCharacter* NewCharacter)
@@ -92,6 +98,9 @@ void ARescueMissionActor::Begin(AStoryPlaceActor* NewPlace, AGoryeoProjectCharac
 			Widget->ShowNote(LOCTEXT("StartTitle", "셋째 날"), LOCTEXT("StartBody", "거란군이 도성에 불을 놓았다. 연기 속에서 부르는 소리가 들린다. 사람들을 데리고 큰길로 나가야 한다."), 9.0f);
 		}
 	}
+	Story->OnGranaryBlocked.BindUObject(this, &ARescueMissionActor::BlockGranary);
+	Story->OnReadyToFollow.BindUObject(this, &ARescueMissionActor::StartFollowing);
+	Story->Begin(Place, Character, Listener, Widget);
 	RefreshObjectives();
 }
 
@@ -114,7 +123,13 @@ void ARescueMissionActor::SetupBarriers()
 			Beam.Start = Component->GetRelativeTransform();
 			// 들보를 양쪽 담 밑에 번갈아 눕혀 쌓는다.
 			const double Side = BeamIndex % 2 == 0 ? 1.0 : -1.0;
-			const FVector Rest(Beam.Start.GetLocation().X + (BeamIndex - 3) * 22.0, Side * (168.0 - 9.0 * (BeamIndex / 2)), 9.0 + 12.0 * (BeamIndex / 2));
+			FVector Rest(Beam.Start.GetLocation().X + (BeamIndex - 3) * 22.0, Side * (168.0 - 9.0 * (BeamIndex / 2)), 9.0 + 12.0 * (BeamIndex / 2));
+			if (BarrierIndex == RescueSettings::GranaryGroup)
+			{
+				// 창고의 들보는 문 양옆의 마루 위로 밀어낸다.
+				Rest = FVector(Beam.Start.GetLocation().X + Side * 205.0, Beam.Start.GetLocation().Y, 107.0 + 15.0 * (BeamIndex / 2));
+				Component->SetVisibility(false);
+			}
 			Beam.End = FTransform(FRotator(0.0, BeamIndex * 3.0 - 8.0, 0.0), Rest);
 			Barrier.Location += Component->GetComponentLocation();
 			Barrier.Beams.Add(Beam);
@@ -125,6 +140,12 @@ void ARescueMissionActor::SetupBarriers()
 			continue;
 		}
 		Barrier.Location /= Barrier.Beams.Num();
+		if (BarrierIndex == RescueSettings::GranaryGroup)
+		{
+			Barrier.bWaiting = true;
+			Barrier.FallAmount = 0.0f;
+			Place->SetGroupActive(BarrierIndex, false);
+		}
 		Barriers.Add(MoveTemp(Barrier));
 	}
 }
@@ -146,8 +167,15 @@ void ARescueMissionActor::SetupNeighbors()
 			Neighbor.Person = nullptr;
 		}
 		Neighbor.State = Neighbor.Person.IsValid() ? ENeighborState::Calling : ENeighborState::Absent;
-		Neighbor.CallTimeLeft = FirstCall;
-		FirstCall += 3.0f;
+		if (Info.bStoryPerson && Neighbor.Person.IsValid())
+		{
+			Neighbor.State = ENeighborState::Waiting;
+		}
+		else
+		{
+			Neighbor.CallTimeLeft = FirstCall;
+			FirstCall += 3.0f;
+		}
 		BurningGroups.Append(Info.BlockingFires);
 		Neighbors.Add(MoveTemp(Neighbor));
 	}
@@ -197,6 +225,12 @@ void ARescueMissionActor::Tick(float DeltaTime)
 	}
 
 	SpeechPauseLeft -= DeltaTime;
+	Story->UpdateStory(DeltaTime, !bCollapsed && !bFinished, SpeechPauseLeft <= 0.0f);
+	if (Story->IsTalking() || Story->IsHoldingTime())
+	{
+		// 이야기 속의 말과 이웃이 부르는 소리가 겹치지 않게 한다.
+		SpeechPauseLeft = FMath::Max(SpeechPauseLeft, 0.8f);
+	}
 	UpdateBeams(DeltaTime);
 	UpdateNeighbors(DeltaTime);
 	UpdateBucket();
@@ -206,13 +240,16 @@ void ARescueMissionActor::Tick(float DeltaTime)
 		return;
 	}
 
-	if (!bFinished)
-	{
-		FireClock += DeltaTime;
-	}
-	UpdateGuide(DeltaTime);
 	UpdateStance(DeltaTime);
-	UpdateBreath(DeltaTime);
+	if (!Story->IsHoldingTime())
+	{
+		if (!bFinished)
+		{
+			FireClock += DeltaTime;
+		}
+		UpdateGuide(DeltaTime);
+		UpdateBreath(DeltaTime);
+	}
 	UpdateTrail();
 	UpdateAction(DeltaTime);
 }
@@ -319,9 +356,20 @@ void ARescueMissionActor::UpdateBeams(float DeltaTime)
 {
 	for (FBarrier& Barrier : Barriers)
 	{
+		const bool bFalling = !Barrier.bWaiting && Barrier.FallAmount < 1.0f;
+		if (bFalling)
+		{
+			Barrier.FallAmount = FMath::Min(Barrier.FallAmount + DeltaTime / RescueSettings::BeamFallSeconds, 1.0f);
+		}
 		for (FBeam& Beam : Barrier.Beams)
 		{
 			UStaticMeshComponent* Component = Beam.Component.Get();
+			if (Component && bFalling)
+			{
+				const double Height = RescueSettings::BeamFallHeight * (1.0 - FMath::Square(Barrier.FallAmount));
+				Component->SetRelativeLocation(Beam.Start.GetLocation() + FVector(0.0, 0.0, Height));
+				continue;
+			}
 			if (!Component || Beam.Progress < 0.0f || Beam.Progress >= 1.0f)
 			{
 				continue;
@@ -393,6 +441,8 @@ void ARescueMissionActor::UpdateNeighbors(float DeltaTime)
 			{
 				++Neighbor.TrailIndex;
 			}
+			// 창고의 마루와 계단을 오르내릴 수 있게 발을 바닥에 맞춘다.
+			Person->StandOnFloor(DeltaTime, Character);
 		}
 		else if (Neighbor.State == ENeighborState::Leaving)
 		{
@@ -474,6 +524,7 @@ void ARescueMissionActor::UpdateMarks()
 		{
 			Marks.Add({ TEXT("Water"), LOCTEXT("WaterMark", "물"), WaterLocation + FVector(0.0, -50.0, 118.0) });
 		}
+		Story->AddMarks(Marks);
 	}
 	Widget->SetMarks(Marks);
 }
@@ -551,10 +602,19 @@ ARescueMissionActor::FAction ARescueMissionActor::FindAction() const
 	const FVector PlayerLocation = Character->GetActorLocation();
 	for (int32 Index = 0; Index < Barriers.Num(); ++Index)
 	{
-		if (!Barriers[Index].bCleared)
+		const FBarrier& Barrier = Barriers[Index];
+		if (Barrier.bCleared || Barrier.bWaiting)
+		{
+			continue;
+		}
+		if (Barrier.Group == RescueSettings::GranaryGroup)
+		{
+			Consider(EActionKind::PushBeam, Index, Barrier.Location, 190.0);
+		}
+		else
 		{
 			// 더미가 골목을 가로지르므로 플레이어가 선 높이의 가까운 곳을 본다.
-			const FVector Nearest(Barriers[Index].Location.X, PlayerLocation.Y, PlayerLocation.Z);
+			const FVector Nearest(Barrier.Location.X, PlayerLocation.Y, PlayerLocation.Z);
 			Consider(EActionKind::PushBeam, Index, Nearest, 240.0);
 		}
 	}
@@ -587,6 +647,12 @@ ARescueMissionActor::FAction ARescueMissionActor::FindAction() const
 	{
 		Consider(EActionKind::FillBucket, 0, WaterLocation, 210.0);
 	}
+	TArray<FAlleyStoryTarget> StoryTargets;
+	Story->AddTargets(StoryTargets);
+	for (const FAlleyStoryTarget& Target : StoryTargets)
+	{
+		Consider(EActionKind::Story, static_cast<int32>(Target.Action), Target.Location, Target.MaxDistance);
+	}
 	Consider(EActionKind::Leave, 0, ExitLocation + FVector(130.0, 0.0, 0.0), 300.0);
 	return BestAction;
 }
@@ -605,7 +671,15 @@ FText ARescueMissionActor::GetActionPrompt(const FAction& Action) const
 		return bHasWater ? LOCTEXT("PourWater", "[E] 불에 물 끼얹기") : LOCTEXT("NeedWater", "불길이 막고 있다. 항아리에서 물을 길어 와야 한다");
 	case EActionKind::PickPaper:
 		return LOCTEXT("PickPaper", "[E] 붉은 끈으로 묶인 글 줍기");
+	case EActionKind::Story:
+		return Story->GetPrompt(static_cast<EAlleyStoryAction>(Action.Index));
 	case EActionKind::Leave:
+		if (CountNeighbors(ENeighborState::Waiting) > 0)
+		{
+			return Story->IsGateSceneDone()
+				? LOCTEXT("KeeperLeft", "아직 떠날 수 없다. 창고지기가 창고 안에 있다")
+				: LOCTEXT("GrandmotherLeft", "아직 떠날 수 없다. 할머니가 대문 앞에 있다");
+		}
 		return CountNeighbors(ENeighborState::Calling) > 0
 			? LOCTEXT("LeaveEarly", "[E] 골목을 떠난다 · 아직 부르는 소리가 들린다")
 			: LOCTEXT("Leave", "[E] 골목을 떠난다");
@@ -621,6 +695,10 @@ void ARescueMissionActor::UpdateAction(float DeltaTime)
 	if (!bKeyDown)
 	{
 		bWaitingForRelease = false;
+	}
+	if (UpdateStoryKeys(bKeyDown, DeltaTime))
+	{
+		return;
 	}
 
 	const FAction Action = FindAction();
@@ -647,6 +725,78 @@ void ARescueMissionActor::UpdateAction(float DeltaTime)
 		bWaitingForRelease = !bHold;
 		DoAction(Action);
 	}
+}
+
+bool ARescueMissionActor::UpdateStoryKeys(bool bKeyDown, float DeltaTime)
+{
+	if (!Story->IsHoldingTime())
+	{
+		return false;
+	}
+
+	HeldAction = FAction();
+	HeldSeconds = 0.0f;
+	const bool bPressed = bKeyDown && !bWaitingForRelease;
+	if (Story->IsPlayingScene())
+	{
+		Widget->SetPrompt(Story->CanSkipLine() ? LOCTEXT("SkipLine", "[E] 넘기기") : FText::GetEmpty(), 0.0f);
+		if (bPressed && Story->CanSkipLine())
+		{
+			bWaitingForRelease = true;
+			Story->SkipLine();
+		}
+		return true;
+	}
+
+	// 대문에 글을 쓰는 동안에는 쓰는 일만 할 수 있다.
+	Widget->SetPrompt(Story->GetPrompt(EAlleyStoryAction::WriteOnGate), Story->GetWrittenAmount());
+	if (bPressed && Story->WriteOnGate(DeltaTime))
+	{
+		bWaitingForRelease = true;
+	}
+	return true;
+}
+
+void ARescueMissionActor::BlockGranary()
+{
+	for (FBarrier& Barrier : Barriers)
+	{
+		if (Barrier.Group != RescueSettings::GranaryGroup || !Barrier.bWaiting)
+		{
+			continue;
+		}
+		Barrier.bWaiting = false;
+		for (const FBeam& Beam : Barrier.Beams)
+		{
+			if (UStaticMeshComponent* Component = Beam.Component.Get())
+			{
+				Component->SetVisibility(true);
+			}
+		}
+		Place->SetGroupActive(Barrier.Group, true);
+		if (UStorySoundSubsystem* Sounds = GetSounds())
+		{
+			Sounds->PlayEffect(TEXT("Beam_Fall"), 1.0f, &Barrier.Location);
+		}
+		RefreshObjectives();
+		return;
+	}
+	// 들보가 없는 장면 파일이라면 막힌 것 없이 이어 간다.
+	Story->OpenGranary();
+	RefreshObjectives();
+}
+
+void ARescueMissionActor::StartFollowing(FName NeighborId)
+{
+	for (FNeighbor& Neighbor : Neighbors)
+	{
+		if (Neighbor.Info.NeighborId == NeighborId && Neighbor.State == ENeighborState::Waiting)
+		{
+			Neighbor.State = ENeighborState::Following;
+			Neighbor.TrailIndex = FMath::Max(Trail.Num() - 1, 0);
+		}
+	}
+	RefreshObjectives();
 }
 
 void ARescueMissionActor::DoAction(const FAction& Action)
@@ -731,8 +881,15 @@ void ARescueMissionActor::DoAction(const FAction& Action)
 		break;
 	}
 
+	case EActionKind::Story:
+		Story->Act(static_cast<EAlleyStoryAction>(Action.Index));
+		break;
+
 	case EActionKind::Leave:
-		FinishMission();
+		if (CountNeighbors(ENeighborState::Waiting) == 0)
+		{
+			FinishMission();
+		}
 		break;
 
 	default:
@@ -831,6 +988,10 @@ void ARescueMissionActor::PushBeams(FBarrier& Barrier)
 	{
 		Barrier.bCleared = true;
 		Place->SetGroupActive(Barrier.Group, false);
+		if (Barrier.Group == RescueSettings::GranaryGroup)
+		{
+			Story->OpenGranary();
+		}
 	}
 }
 
@@ -878,10 +1039,15 @@ void ARescueMissionActor::RefreshObjectives()
 		return;
 	}
 
+	int32 PathCount = 0;
 	int32 ClearedCount = 0;
 	for (const FBarrier& Barrier : Barriers)
 	{
-		ClearedCount += Barrier.bCleared ? 1 : 0;
+		if (Barrier.Group != RescueSettings::GranaryGroup)
+		{
+			++PathCount;
+			ClearedCount += Barrier.bCleared ? 1 : 0;
+		}
 	}
 	const int32 AbsentCount = CountNeighbors(ENeighborState::Absent);
 	const int32 LostCount = CountNeighbors(ENeighborState::Lost);
@@ -895,7 +1061,12 @@ void ARescueMissionActor::RefreshObjectives()
 	}
 
 	TArray<FRescueObjective> Objectives;
-	Objectives.Add({ FText::Format(LOCTEXT("GoalPath", "무너진 들보를 치운다 {0}/{1}"), ClearedCount, Barriers.Num()), ClearedCount == Barriers.Num() });
+	Objectives.Add({ FText::Format(LOCTEXT("GoalPath", "무너진 들보를 치운다 {0}/{1}"), ClearedCount, PathCount), ClearedCount == PathCount });
+	Objectives.Add({ LOCTEXT("GoalGate", "대문 앞의 할머니가 떠날 수 있게 돕는다"), Story->IsGateSceneDone() });
+	if (Story->HasKeeperRunIn())
+	{
+		Objectives.Add({ LOCTEXT("GoalKeeper", "창고에 뛰어든 창고지기를 데리고 나온다"), Story->IsKeeperSceneDone() });
+	}
 	Objectives.Add({ FollowingCount > 0
 		? FText::Format(LOCTEXT("GoalNeighborFollowing", "이웃을 큰길까지 데리고 나간다 {0}/{1} (따라오는 사람 {2})"), OutCount, NeighborCount, FollowingCount)
 		: FText::Format(LOCTEXT("GoalNeighbor", "이웃을 큰길까지 데리고 나간다 {0}/{1}"), OutCount, NeighborCount), OutCount + LostCount == NeighborCount });

@@ -24,6 +24,8 @@ struct FRescueNeighbor
 	FName AbsentIfKnown;
 	/** 이 묶음의 불을 모두 꺼야 다가갈 수 있다. */
 	TArray<int32> BlockingFires;
+	/** 이야기 장면을 마쳐야 따라나선다. 부르는 말도, 버티는 시간도 없다. */
+	bool bStoryPerson = false;
 };
 
 /** 골목에 흩어진 글 한 장 */
@@ -33,9 +35,17 @@ struct FRescuePaper
 	FText Body;
 };
 
+/** 이야기 장면의 말 한 마디. 목소리 파일의 이름은 이 말을 찾는 이름과 같다. */
+struct FStoryLine
+{
+	FText SpeakerName;
+	FText Text;
+};
+
 /** 불타는 골목의 사람들과 글. 모두 지어낸 것이다. */
 namespace GaegyeongRescue
 {
 	TArray<FRescueNeighbor> GetNeighbors();
 	TArray<FRescuePaper> GetPapers();
+	TMap<FName, FStoryLine> GetStoryLines();
 }

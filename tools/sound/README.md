@@ -3,7 +3,7 @@
 - `music.py`: 배경음악, 밤바람(먼 종소리 포함), 횃불. 모두 계산해서 만든 소리이며 남의 녹음을 쓰지 않았다. 결과를 `SceneData/Sounds/Places`에 복사한다.
 - `fire_scene.py`: 불타는 골목의 집 타는 소리와 바람. `music.py`의 도구를 빌려 쓴다.
 - `effects.py`: 기침, 들보, 물, 종이처럼 한 번 나는 소리. 결과를 `SceneData/Sounds/Effects`에 복사한다.
-- `voices.py`: 대사 목소리. `python3 voices.py <GaegyeongWitnesses.cpp 경로>`로 코드에 적힌 문장을 그대로 읽는다. 결과를 `SceneData/Sounds/Voices`에 복사한다. 대사를 고치면 다시 만들어야 한다.
+- `voices.py`: 대사 목소리. `python3 voices.py <GaegyeongWitnesses.cpp 경로>`로 코드에 적힌 문장을 그대로 읽는다. 결과를 `SceneData/Sounds/Voices`에 복사한다. 대사를 고치면 다시 만들어야 한다. 두 번째 값으로 이름의 일부를 주면 그 대사만 만든다. (예: `"GranaryKeeper_Call"`)
 - `tts.py`: 음성 모델을 부르는 부분. 모델 파일은 저장소에 넣지 않았다.
 
 ## 음성 모델

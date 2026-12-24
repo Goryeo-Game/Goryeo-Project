@@ -19,7 +19,7 @@ def treat(x,sr,p,trem,db):
     if trem: x=x*(1+.10*np.sin(w+.6))
     x=sosfilt(butter(2,75,'high',fs=SR,output='sos'),x);f=int(.02*SR);x[:f]*=np.linspace(0,1,f);x[-f:]*=np.linspace(1,0,f);x=room(x)
     a=abs(x)>.02;x=x*10**(db/20)/np.sqrt((x[a]**2).mean());return np.tanh(x*1.1)/1.1
-COUGH={'NeighborWoman':(31,235),'NeighborYouth':(12,150),'NeighborElder':(33,112)}
+COUGH={'NeighborWoman':(31,235),'NeighborYouth':(12,150),'NeighborElder':(33,112),'GranaryKeeper':(26,138)}
 def loud(x):
     """멀리 대고 외치는 목소리: 가슴소리를 줄이고 또렷한 높은 소리를 키운다."""
     lo=sosfilt(butter(1,260,'high',fs=SR,output='sos'),x);hi=sosfilt(butter(2,[1300,4200],'band',fs=SR,output='sos'),x);y=lo+.75*hi;return np.tanh(y*1.6)/1.6
@@ -32,7 +32,7 @@ def perform(t,r,key,who,text):
     """급한 말은 한 번에 읽지 않고, 마디마다 여러 번 읽어 가장 또렷하고 억양이 살아 있는 것을 고른다."""
     from effects import cough
     from scipy.signal import resample_poly
-    sid,sp,p,tr,db=CAST[who];call='_Call_' in key;cl=lambda s:re.sub(r'[^가-힣]','',s);out=[];worst=1.;heard=[]
+    sid,sp,p,tr,db=CAST[who];call='_Call_' in key or '_Run_' in key;cl=lambda s:re.sub(r'[^가-힣]','',s);out=[];worst=1.;heard=[]
     for q in pieces(text):
         if cl(q).replace('콜록','')=='':
             c=resample_poly(cough(*COUGH[who]),SR,44100);i=np.where(abs(c)>abs(c).max()*.04)[0];c=c[i[0]:i[-1]];out+=[c*10**((db-2)/20)/np.sqrt((c**2).mean()),np.zeros(int(.16*SR))];continue
@@ -48,8 +48,8 @@ def perform(t,r,key,who,text):
 if __name__=='__main__':
     t=load();r=asr();cl=lambda s:re.sub(r'[^가-힣]','',s)
     for key,who,_,_,text in lines(sys.argv[1]):
-        if who not in CAST: continue
-        if who in COUGH:
+        if who not in CAST or (len(sys.argv)>2 and not re.search(sys.argv[2],key)): continue      # 두 번째 값을 주면 그 이름에 맞는 대사만 만든다
+        if who in COUGH and not (who=='GranaryKeeper' and not re.search('Call|Run|Refuse|Safe',key)):
             y,q,h=perform(t,r,key,who,text);y=np.r_[np.zeros(int(.04*SR)),y,np.zeros(int(.12*SR))];sf.write(f'out/Voices/{key}.wav',y.astype('f4'),SR,subtype='PCM_16');print(key,round(q,2),round(len(y)/SR,1),'초 최대',round(abs(y).max(),2),'|',h,flush=True);continue
         sid,sp,p,tr,db=CAST[who];best=None
         for take in range(4):

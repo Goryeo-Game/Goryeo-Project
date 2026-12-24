@@ -1,7 +1,9 @@
 ﻿#include "World/StoryPersonActor.h"
 #include "Camera/PlayerCameraManager.h"
+#include "CollisionQueryParams.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/HitResult.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -109,6 +111,56 @@ bool AStoryPersonActor::WalkToward(const FVector& Target, float Speed, float Del
 	const FRotator NewRotation = FMath::RInterpTo(GetActorRotation(), WantedRotation, DeltaTime, 6.0f);
 	const FVector NewLocation = GetActorLocation() + ToTarget / Distance * FMath::Min(static_cast<double>(Speed * DeltaTime), Distance);
 	SetActorLocationAndRotation(NewLocation, NewRotation);
+	UpdateFacing();
+
+	// 두 걸음에 약 120cm를 간다.
+	constexpr float StrideLength = 120.0f;
+	WalkPhase = FMath::Fmod(WalkPhase + Speed * DeltaTime / StrideLength * UE_TWO_PI, UE_TWO_PI);
+	bWalkedThisTick = true;
+	return false;
+}
+
+bool AStoryPersonActor::TurnToward(const FVector& Target, float DeltaTime)
+{
+	const FVector ToTarget = (Target - GetActorLocation()) * FVector(1.0, 1.0, 0.0);
+	if (ToTarget.IsNearlyZero())
+	{
+		return true;
+	}
+
+	const FRotator WantedRotation(0.0, ToTarget.Rotation().Yaw, 0.0);
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), WantedRotation, DeltaTime, 5.0f));
+	UpdateFacing();
+	constexpr double FacingDegrees = 6.0;
+	return FMath::Abs(FRotator::NormalizeAxis(WantedRotation.Yaw - GetActorRotation().Yaw)) < FacingDegrees;
+}
+
+void AStoryPersonActor::StandOnFloor(float DeltaTime, const AActor* IgnoredActor)
+{
+	const FVector PersonLocation = GetActorLocation();
+	/** 창고 마루의 높이까지는 뛰어 올라도 바닥을 놓치지 않는다. */
+	constexpr double HighestStep = 110.0;
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(PersonFloor), false, IgnoredActor);
+	FHitResult FloorHit;
+	const bool bFound = GetWorld()->LineTraceSingleByChannel(FloorHit, PersonLocation + FVector(0.0, 0.0, HighestStep), PersonLocation - FVector(0.0, 0.0, 300.0), ECC_Visibility, QueryParams);
+	// 담이나 자루 안에서 시작한 선은 바닥을 알려 주지 못한다.
+	if (!bFound || FloorHit.bStartPenetrating)
+	{
+		return;
+	}
+	const double NewHeight = FMath::FInterpTo(PersonLocation.Z, FloorHit.ImpactPoint.Z, static_cast<double>(DeltaTime), 14.0);
+	SetActorLocation(FVector(PersonLocation.X, PersonLocation.Y, NewHeight));
+}
+
+void AStoryPersonActor::PlaceAt(const FVector& NewLocation, const FVector& Target)
+{
+	const FVector ToTarget = (Target - NewLocation) * FVector(1.0, 1.0, 0.0);
+	SetActorLocationAndRotation(NewLocation, FRotator(0.0, ToTarget.Rotation().Yaw, 0.0));
+	UpdateFacing();
+}
+
+void AStoryPersonActor::UpdateFacing()
+{
 	for (UMaterialInstanceDynamic* Material : Materials)
 	{
 		if (Material)
@@ -116,12 +168,6 @@ bool AStoryPersonActor::WalkToward(const FVector& Target, float Speed, float Del
 			PlaceMaterials::SetPersonFacing(*Material, GetActorTransform());
 		}
 	}
-
-	// 두 걸음에 약 120cm를 간다.
-	constexpr float StrideLength = 120.0f;
-	WalkPhase = FMath::Fmod(WalkPhase + Speed * DeltaTime / StrideLength * UE_TWO_PI, UE_TWO_PI);
-	bWalkedThisTick = true;
-	return false;
 }
 
 void AStoryPersonActor::Tick(float DeltaTime)

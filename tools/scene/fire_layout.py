@@ -45,3 +45,37 @@ for i,(x0,y0,a) in enumerate(((930,128,20),(2130,-196,70),(3190,150,-35),(4830,-
     for sfx,sf,q in(('','paper',pm),('_ink','dark',im),('_cord','cordred',cm),('_burn','coal',bm)): S.proto(f'prop_paper{i+1}{sfx}',sf,q);put0(f'prop_paper{i+1}{sfx}',A(x0,y0,.1),Rk)
     S.mark(f'Paper_{i+1}',(x0,y0,0),0);GROUP[0]=21+i;S.light(A(x0,y0,52),(1,.70,.40),7.,300,.10,0,5);GROUP[0]=0
 S.mark('Exit',(5130,0,0),0)
+
+# ---------- 이야기에 쓰는 것
+# 할머니 집 대문의 오른쪽 문짝에 남기는 글과 손바닥. 처음에는 보이지 않고, 쓰는 대로 한 글자씩 나타난다
+import gate_ink
+S.surface('ink','wood',(.022,.019,.017),rough=1.2)
+_G=Frame((1080,-250,0),180);_Q=Frame(_G.p(-(190/2-11),4,0),180+104);_pw=(190/2-13)/6;gate_ink.build(S,_Q,_pw)
+for n,p in(('Gate_Door',_Q.p(_pw*3,-4,134)),('Gate_View',(1066,-290,0)),('Gate_Near',(1022,-215,0)),('Gate_Turn',(1036,-356,0)),('Gate_Hand',(1127,-328,0)),('Gate_Aside',(1086,-374,0)),('Gate_ChildNear',(1104,-190,0)),('Gate_Child',(1134,-272,0)),('Gate_Wait',(1130,-384,0))): S.mark(n,p,0)
+# 창고: 안쪽에 불이 붙고, 장부가 놓인 낮은 상 하나. 4번 묶음은 창고지기가 들어간 뒤 문을 막는 들보다
+FL=98.
+box(S.chunk('wood','grandesk'),A(2588,-640,FL+36),(56,88,5),np.eye(3),1,120)
+for x in(-22,22):
+    for y in(-37,37): box(S.chunk('wood','grandesk'),A(2588+x,-640+y,FL+17),(6,6,34),np.eye(3),.8,120)
+S.solid(A(2588,-640,FL+22),(60,92,44),0)
+pm,em,im=Mesh(),Mesh(),Mesh();u,v=np.linspace(-1,1,31),np.linspace(-1,1,13);U,V=np.meshgrid(u,v,indexing='ij')           # 펼쳐진 장부
+zz=lambda x,y=0: 1.0+3.4*np.abs(np.sin(np.clip(np.abs(x)/21,0,1)*np.pi*.62+.12))*(1-.45*np.clip(np.abs(x)/21,0,1))
+for q in range(6): X=U*(20.5+.12*q);Y=V*(14.5+.1*np.sin(q*2.));grid(pm,np.stack([X,Y,zz(X)-q*.42],-1),np.stack([U*.4+q*.07,V*.28],-1))
+g=np.linspace(0,1,17);W1,W2=np.meshgrid(g,np.linspace(0,1,11),indexing='ij')
+for sg,x1,y1,rx,ry in((1,20.9,14.9,17,13),(-1,20.9,-14.9,12,11),(1,20.9,-14.9,8,9)):                                      # 귀퉁이부터 타 들어간다
+    ed=1+.22*np.sin(W2*11+x1+ry);X=sg*(x1-W1*rx*(1-W2**1.6*.8)*ed);Y=np.sign(y1)*(abs(y1)-W2*ry*(1-W1**1.6*.8)*ed);grid(em,np.stack([X,Y,zz(X)+.28],-1),np.stack([W1*.3,W2*.3],-1),flip=(sg*np.sign(y1)>0))
+for sg in(-1,1):
+    for c in range(8):
+        x=sg*(2.6+c*2.15);y=-12.
+        while y<9.5: h=rng.uniform(.9,1.5);[beam(im,A(x+a,y+b,zz(x)+.14),A(x+a2,y+b2+.03,zz(x)+.14),.26,.08,0) for a,b,a2,b2 in(rng.uniform(-1,1,4)*[.75,.6,.75,.6]+[0,h/2,0,h/2] for _ in range(4))];y+=h+.55+(2.2 if y<-8 else 0)
+for sf,q in(('paper',pm),('coal',em),('dark',im)): S.proto(f'ledger_{sf}',sf,q);put0(f'ledger_{sf}',A(2590,-640,FL+38.6),Rz(82))
+for x,y,h in((2603,-622,34),(2577,-655,27),(2598,-660,20)): fire(A(x,y,FL+40),h,4 if h==34 else 0,0,1.,0,420)
+for x,y,h,c in((2585,-790,190,0),(2700,-800,150,0),(3075,-785,230,70),(2880,-803,130,0),(3120,-600,120,0)): fire(A(x,y,FL-2),h,c,0,1.05,0,1150)
+fire(A(2640,-560,FL+170),90,16,0,1.3,0,700)
+for x,y,h in((2760,-690,190),(2925,-640,200),(3040,-700,220),(2650,-740,180)): smoke(A(x,y,FL-6),h,1.35)
+S.zones.append((2855,-690,120,285));cinders((2700,-610,FL),90,20,(.03,.09));cinders((2990,-640,FL),110,24,(.03,.09))
+GROUP[0]=4
+for k,(a,b,t,gl) in enumerate((((2768,-464,104),(2944,-470,232),15,1),((2952,-458,106),(2764,-466,196),17,0),((2756,-450,118),(2956,-452,150),16,1))): loosebeam(f'prop_wreck4_{k}',a,b,t,gl)
+fire(A(2820,-452,102),105,24,0,1.1);fire(A(2902,-456,102),85,0,0,1.1);S.solid(A(2855,-468,190),(196,34,184),0)
+GROUP[0]=0
+for n,p in(('Granary_Steps',(2855,-335,0)),('Granary_Inside',(2855,-570,0)),('Granary_Keeper',(2652,-556,0)),('Granary_Ledger',(2590,-640,FL+42))): S.mark(n,p,0)
