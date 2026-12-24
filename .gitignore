@@ -1,0 +1,22 @@
+# Unreal Engine 생성 파일
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+
+# Visual Studio
+.vs/
+*.sln
+*.slnx
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+.vsconfig
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
