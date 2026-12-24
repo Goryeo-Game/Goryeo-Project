@@ -13,14 +13,19 @@
 #include "GameFramework/PlayerController.h"
 #include "GoryeoProject.h"
 #include "GoryeoProjectCharacter.h"
+#include "InputCoreTypes.h"
+#include "Rescue/RescueMissionActor.h"
+#include "Sound/StorySoundSubsystem.h"
 #include "Testimony/GaegyeongWitnesses.h"
+#include "Testimony/RecordBookComponent.h"
+#include "Testimony/TestimonyListenerComponent.h"
 #include "Testimony/WitnessActor.h"
 #include "TimerManager.h"
 #include "World/StoryPlaceActor.h"
 
 AGoryeoProjectGameMode::AGoryeoProjectGameMode()
 {
-	// stub
+	PrimaryActorTick.bCanEverTick = true;
 }
 
 void AGoryeoProjectGameMode::StartPlay()
@@ -49,7 +54,7 @@ void AGoryeoProjectGameMode::PrepareStory()
 
 	GetWorldTimerManager().ClearTimer(PrepareStoryTimer);
 
-	const bool bPlaceBuilt = bBuildStoryPlace && BuildStoryPlace(PlayerController, PlayerPawn);
+	const bool bPlaceBuilt = bBuildStoryPlace && BuildStoryPlace(StoryPlaceFile, PlayerController, PlayerPawn);
 	if (!bPlaceBuilt && bSpawnPrototypeWitnesses)
 	{
 		SpawnPrototypeWitnesses(PlayerPawn);
@@ -61,9 +66,97 @@ void AGoryeoProjectGameMode::PrepareStory()
 	}
 }
 
-bool AGoryeoProjectGameMode::BuildStoryPlace(APlayerController* PlayerController, APawn* PlayerPawn)
+void AGoryeoProjectGameMode::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+	if (!bAllowPlaceSwitchKey || !CurrentPlace || !PlayerController || !PlayerController->GetPawn())
+	{
+		return;
+	}
+	if (PlayerController->WasInputKeyJustPressed(EKeys::P))
+	{
+		TravelToPlace(CurrentPlaceFile == StoryPlaceFile ? BurningPlaceFile : StoryPlaceFile);
+	}
+}
+
+void AGoryeoProjectGameMode::TravelToPlace(const FString& PlaceFile)
+{
+	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+	const APawn* PlayerPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
+	UTestimonyListenerComponent* Listener = PlayerPawn ? PlayerPawn->FindComponentByClass<UTestimonyListenerComponent>() : nullptr;
+	const URecordBookComponent* RecordBook = PlayerPawn ? PlayerPawn->FindComponentByClass<URecordBookComponent>() : nullptr;
+	if (!Listener || Listener->IsListening() || (RecordBook && RecordBook->IsOpen()) || GetWorldTimerManager().IsTimerActive(TravelTimer))
+	{
+		return;
+	}
+
+	// nobody may start talking while the place is being taken down
+	Listener->SetSuspended(true);
+	NextPlaceFile = PlaceFile;
+
+	const float FadeSeconds = 1.0f;
+	if (PlayerController->PlayerCameraManager)
+	{
+		PlayerController->PlayerCameraManager->StartCameraFade(0.0f, 1.0f, FadeSeconds, FLinearColor::Black, false, true);
+	}
+	if (UStorySoundSubsystem* Sounds = GetWorld()->GetSubsystem<UStorySoundSubsystem>())
+	{
+		Sounds->StopPlace(FadeSeconds);
+	}
+	GetWorldTimerManager().SetTimer(TravelTimer, this, &AGoryeoProjectGameMode::FinishTravel, FadeSeconds + 0.2f, false);
+}
+
+void AGoryeoProjectGameMode::FinishTravel()
+{
+	APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+	APawn* PlayerPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
+	if (!PlayerPawn)
+	{
+		return;
+	}
+
+	const FString PreviousPlaceFile = CurrentPlaceFile;
+	if (!BuildStoryPlace(NextPlaceFile, PlayerController, PlayerPawn))
+	{
+		// go back rather than leave the player in the dark
+		BuildStoryPlace(PreviousPlaceFile, PlayerController, PlayerPawn);
+	}
+
+	if (UTestimonyListenerComponent* Listener = PlayerPawn->FindComponentByClass<UTestimonyListenerComponent>())
+	{
+		Listener->SetSuspended(false);
+	}
+	if (PlayerController->PlayerCameraManager)
+	{
+		PlayerController->PlayerCameraManager->StartCameraFade(1.0f, 0.0f, 3.0f, FLinearColor::Black);
+	}
+}
+
+bool AGoryeoProjectGameMode::BuildStoryPlace(const FString& PlaceFile, APlayerController* PlayerController, APawn* PlayerPawn)
 {
 	UWorld* World = GetWorld();
+
+	for (AWitnessActor* Witness : PlaceWitnesses)
+	{
+		if (IsValid(Witness))
+		{
+			Witness->Destroy();
+		}
+	}
+	PlaceWitnesses.Reset();
+	if (IsValid(RescueMission))
+	{
+		// it lets go of the player before the place disappears
+		RescueMission->Destroy();
+	}
+	RescueMission = nullptr;
+	if (CurrentPlace)
+	{
+		CurrentPlace->Destroy();
+		CurrentPlace = nullptr;
+	}
 
 	// far enough from the template level that none of it can be seen
 	const FVector PlaceLocation(0.0, 60000.0, 0.0);
@@ -72,11 +165,13 @@ bool AGoryeoProjectGameMode::BuildStoryPlace(APlayerController* PlayerController
 	{
 		return false;
 	}
-	if (!StoryPlace->BuildPlace(StoryPlaceFile))
+	if (!StoryPlace->BuildPlace(PlaceFile))
 	{
 		StoryPlace->Destroy();
 		return false;
 	}
+	CurrentPlace = StoryPlace;
+	CurrentPlaceFile = PlaceFile;
 
 	FTransform PlayerMark;
 	if (StoryPlace->FindMark(TEXT("Player"), PlayerMark))
@@ -93,24 +188,41 @@ bool AGoryeoProjectGameMode::BuildStoryPlace(APlayerController* PlayerController
 		PlayerCharacter->GetFirstPersonMesh()->SetHiddenInGame(true);
 	}
 
+	if (PlaceFile == StoryPlaceFile)
+	{
+		SpawnWitnesses(*StoryPlace);
+	}
+	else if (PlaceFile == BurningPlaceFile)
+	{
+		RescueMission = World->SpawnActor<ARescueMissionActor>();
+		if (RescueMission)
+		{
+			RescueMission->Begin(StoryPlace, Cast<AGoryeoProjectCharacter>(PlayerPawn));
+		}
+	}
+	return true;
+}
+
+void AGoryeoProjectGameMode::SpawnWitnesses(const AStoryPlaceActor& StoryPlace)
+{
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	for (const FWitnessTestimony& Testimony : GaegyeongWitnesses::GetNightOfDeparture())
 	{
 		FTransform WitnessMark;
-		if (!StoryPlace->FindMark(Testimony.WitnessId.ToString(), WitnessMark))
+		if (!StoryPlace.FindMark(Testimony.WitnessId.ToString(), WitnessMark))
 		{
 			UE_LOG(LogGoryeoProject, Warning, TEXT("No place for witness %s"), *Testimony.WitnessId.ToString());
 			continue;
 		}
-		if (AWitnessActor* Witness = World->SpawnActor<AWitnessActor>(WitnessMark.GetLocation(), WitnessMark.Rotator(), SpawnParameters))
+		if (AWitnessActor* Witness = GetWorld()->SpawnActor<AWitnessActor>(WitnessMark.GetLocation(), WitnessMark.Rotator(), SpawnParameters))
 		{
 			Witness->SetTestimony(Testimony);
 			// the scene file already holds a figure standing here
 			Witness->SetPlaceholderVisible(false);
+			PlaceWitnesses.Add(Witness);
 		}
 	}
-	return true;
 }
 
 void AGoryeoProjectGameMode::SpawnPrototypeWitnesses(const APawn* PlayerPawn)

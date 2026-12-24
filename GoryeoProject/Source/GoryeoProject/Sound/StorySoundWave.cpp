@@ -57,6 +57,7 @@ UStorySoundWave* UStorySoundWave::Load(UObject* Outer, const FString& RelativePa
 	UStorySoundWave* Sound = NewObject<UStorySoundWave>(Outer);
 	Sound->Pcm = LoadedSound->Pcm;
 	Sound->bRepeatForever = bRepeat;
+	Sound->FileSampleRate = LoadedSound->SampleRate;
 	Sound->NumChannels = LoadedSound->ChannelCount;
 	Sound->SetSampleRate(static_cast<uint32>(LoadedSound->SampleRate));
 	// 파일이 끝난 뒤에는 고요를 내보내므로, 멈추는 일은 트는 쪽에서 한다.
@@ -65,6 +66,43 @@ UStorySoundWave* UStorySoundWave::Load(UObject* Outer, const FString& RelativePa
 	Sound->bCanProcessAsync = true;
 	Sound->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
 	return Sound;
+}
+
+float UStorySoundWave::GetFileSeconds() const
+{
+	if (!Pcm.IsValid() || NumChannels <= 0 || FileSampleRate <= 0)
+	{
+		return 0.0f;
+	}
+	const int32 BytesPerSecond = static_cast<int32>(sizeof(int16)) * NumChannels * FileSampleRate;
+	return static_cast<float>(Pcm->Num()) / static_cast<float>(BytesPerSecond);
+}
+
+float UStorySoundWave::GetLoudnessAt(double Seconds) const
+{
+	if (!Pcm.IsValid() || Seconds < 0.0 || NumChannels <= 0)
+	{
+		return 0.0f;
+	}
+
+	constexpr double WindowSeconds = 0.05;
+	const int64 SampleCount = Pcm->Num() / static_cast<int64>(sizeof(int16));
+	const int64 FirstSample = static_cast<int64>(Seconds * FileSampleRate) * NumChannels;
+	const int64 LastSample = FMath::Min(FirstSample + static_cast<int64>(WindowSeconds * FileSampleRate) * NumChannels, SampleCount);
+	if (FirstSample >= LastSample)
+	{
+		return 0.0f;
+	}
+
+	double SquareSum = 0.0;
+	for (int64 Index = FirstSample; Index < LastSample; ++Index)
+	{
+		int16 Sample = 0;
+		FMemory::Memcpy(&Sample, Pcm->GetData() + Index * sizeof(int16), sizeof(int16));
+		const double Value = Sample / 32768.0;
+		SquareSum += Value * Value;
+	}
+	return static_cast<float>(FMath::Sqrt(SquareSum / static_cast<double>(LastSample - FirstSample)));
 }
 
 int32 UStorySoundWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples)

@@ -1,0 +1,156 @@
+﻿#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "RescueWidget.generated.h"
+
+class UBorder;
+class UCanvasPanel;
+class UCanvasPanelSlot;
+class UImage;
+class UProgressBar;
+class UTextBlock;
+class UTexture2D;
+class UVerticalBox;
+
+/** 할 일 한 줄 */
+struct FRescueObjective
+{
+	FText Text;
+	bool bDone = false;
+};
+
+/** 찾아야 할 물건 위에 띄우는 표시 */
+struct FRescueMark
+{
+	/** 같은 물건의 표시를 이어 가기 위한 이름 */
+	FName MarkId;
+	FText Label;
+	FVector Location = FVector::ZeroVector;
+};
+
+/** 불타는 골목의 할 일, 안내, 숨, 들리는 말을 보여 주는 화면 */
+UCLASS()
+class URescueWidget : public UUserWidget
+{
+	GENERATED_BODY()
+
+public:
+
+	void SetObjectives(const TArray<FRescueObjective>& Objectives);
+
+	/** HoldProgress가 0보다 크면 안내 아래에 채워지는 막대를 보인다. */
+	void SetPrompt(const FText& PromptText, float HoldProgress);
+
+	/** 남은 숨 (0~1). 연기가 짙은 만큼 화면이 흐려진다. */
+	void SetBreath(float BreathLeft, float SmokeDensity);
+
+	void ShowSpeech(const FText& SpeakerName, const FText& LineText, float Seconds);
+	/** 그림을 주면 글 위에 함께 보인다. */
+	void ShowNote(const FText& Title, const FText& Body, float Seconds, UTexture2D* Picture = nullptr);
+
+	/** 주운 글을 화면 가득 펼친다. 그림이 없으면 글만 보인다. */
+	void OpenPaper(const FText& Title, const FText& Body, const FText& Hint, UTexture2D* Picture);
+	void ClosePaper();
+
+	/** 여기에 없는 표시는 서서히 사라진다. */
+	void SetMarks(const TArray<FRescueMark>& NewMarks);
+
+protected:
+
+	virtual void NativeOnInitialized() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+
+private:
+
+	/** 화면에 떠 있는 표시 하나. 위젯은 MarkLayer가 붙들고 있다. */
+	struct FMarkView
+	{
+		UBorder* Badge = nullptr;
+		UCanvasPanelSlot* BadgeSlot = nullptr;
+		FVector Location = FVector::ZeroVector;
+		float Alpha = 0.0f;
+		bool bWanted = false;
+	};
+
+	void BuildPaperView(UCanvasPanel* RootCanvas);
+	void UpdatePaper(float DeltaTime);
+	void UpdateMarks(float DeltaTime);
+
+	UTextBlock* MakeText(int32 FontSize, const FLinearColor& TextColor, FName Typeface = TEXT("Regular"));
+	UBorder* MakePanel(UTextBlock*& OutTitle, UTextBlock*& OutBody);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> SmokeCover;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCanvasPanel> MarkLayer;
+
+	TMap<FName, FMarkView> MarkViews;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> NotePicture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVerticalBox> ObjectiveBox;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> ObjectiveBlocks;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> PromptBlock;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UProgressBar> HoldBar;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVerticalBox> BreathBox;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UProgressBar> BreathBar;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> SpeechPanel;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> SpeakerBlock;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> SpeechBlock;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> NotePanel;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> NoteTitleBlock;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> NoteBodyBlock;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> PaperCover;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVerticalBox> PaperBox;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> PaperPicture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> PaperTitleBlock;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> PaperBodyBlock;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> PaperHintBlock;
+
+	/** 종이가 펼쳐진 정도 (0~1) */
+	float PaperAmount = 0.0f;
+	bool bPaperOpen = false;
+
+	float SpeechTimeLeft = 0.0f;
+	float NoteTimeLeft = 0.0f;
+	float ShownSmoke = 0.0f;
+	float WantedSmoke = 0.0f;
+};

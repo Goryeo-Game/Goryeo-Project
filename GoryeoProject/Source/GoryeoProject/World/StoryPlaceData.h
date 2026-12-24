@@ -33,6 +33,14 @@ struct FPlaceMesh
 	TArray<FVector4f> Tangents;
 	TArray<FVector2f> UVs;
 	TArray<uint32> Indices;
+
+	/**
+	 * 정점마다 10개씩. 사람에게만 있다.
+	 * 눈을 감을 때의 이동 3, 입을 벌릴 때의 이동 3, 고개를 따라 도는 정도 1, 목에서 잰 자리 3
+	 */
+	static constexpr int32 MotionFloatCount = 10;
+	TArray<float> Motion;
+
 	TArray<FTransform> Instances;
 };
 
@@ -47,12 +55,38 @@ struct FPlaceLight
 	bool bCastShadow = false;
 };
 
+/** 언제나 카메라를 바라보는 움직이는 그림. 불길이나 연기 하나다. */
+struct FPlaceSprite
+{
+	bool bSmoke = false;
+	/** 그림의 아래쪽 가운데 */
+	FVector Location = FVector::ZeroVector;
+	float Width = 100.0f;
+	float Height = 100.0f;
+	/** 그림을 어디서부터 돌리는지 (0~1). 불길이 모두 똑같이 움직이지 않게 한다. */
+	float Phase = 0.0f;
+};
+
+/** 하늘과 공기, 날리는 것의 분위기 */
+enum class EPlaceAmbience : int32
+{
+	SnowyNight = 0,
+	Burning = 1
+};
+
 /** 플레이어와 증언자가 설 자리 */
 struct FPlaceMark
 {
 	FString Name;
 	FVector Location = FVector::ZeroVector;
 	float Yaw = 0.0f;
+};
+
+/** 연기가 짙게 고인 자리 */
+struct FPlaceSmokeZone
+{
+	FVector Location = FVector::ZeroVector;
+	float Radius = 0.0f;
 };
 
 /** 장면 파일 하나에 담긴 장소 */
@@ -64,6 +98,17 @@ struct FStoryPlaceData
 	TArray<FTransform> SolidBoxes;
 	TArray<FPlaceLight> Lights;
 	TArray<FPlaceMark> Marks;
+	TArray<FPlaceSprite> Sprites;
+	TArray<FPlaceSmokeZone> SmokeZones;
+
+	/**
+	 * 함께 사라지는 빛, 그림, 막힌 자리의 묶음 번호. 0은 늘 있는 것이다.
+	 * 각각 Lights, Sprites, SolidBoxes와 같은 순서이며, 묶음이 없는 장소에서는 비어 있다.
+	 */
+	TArray<int32> LightGroups;
+	TArray<int32> SpriteGroups;
+	TArray<int32> SolidGroups;
+	EPlaceAmbience Ambience = EPlaceAmbience::SnowyNight;
 
 	bool LoadFromFile(const FString& FilePath);
 };

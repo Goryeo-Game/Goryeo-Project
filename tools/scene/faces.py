@@ -1,5 +1,5 @@
 import sys
-from bl import *;from cast import *;import skin
+from bl import *;from cast import *;import skin,paint
 from geo import Mesh,rng
 from hair import groom
 skin.eye()
@@ -46,10 +46,10 @@ def studio(shots,samples=48,W=640,H=720,tag='f'):
         l=bpy.data.lights.new('l','AREA');l.energy=e;l.size=s;l.color=c;o=bpy.data.objects.new('l',l);o.location=(x,y,z);o.rotation_euler=(mathutils.Vector((0,0,1.3))-o.location).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(o)
     cam=bpy.data.cameras.new('c');co=bpy.data.objects.new('c',cam);sc.collection.objects.link(co);sc.camera=co
     for n,a,b,ang in shots: cam.angle=math.radians(ang);a,b=[mathutils.Vector((q[0]*.01,-q[1]*.01,q[2]*.01)) for q in(a,b)];co.location=a;co.rotation_euler=(b-a).to_track_quat('-Z','Y').to_euler();sc.render.filepath=f'/home/claude/scene/{tag}_{n}.jpg';bpy.ops.render.render(write_still=True)
-OLD={'JiChaemun':.3,'OpenGateGrandmother':1.,'GranaryKeeper':.25,'ChildLearningLetters':0.}
-SHORT={'JiChaemun':'general','OpenGateGrandmother':'grandmother','GranaryKeeper':'keeper','ChildLearningLetters':'child'}
+OLD={'JiChaemun':.3,'OpenGateGrandmother':1.,'GranaryKeeper':.25,'ChildLearningLetters':0.,'NeighborWoman':.1,'NeighborYouth':.15,'NeighborElder':1.}
+SHORT={'JiChaemun':'general','OpenGateGrandmother':'grandmother','GranaryKeeper':'keeper','ChildLearningLetters':'child','NeighborWoman':'woman','NeighborYouth':'youth','NeighborElder':'elder'}
 if __name__=='__main__':
     for n,c in cast().items():
         if len(sys.argv)>1 and SHORT[n] not in sys.argv[1:]: continue
-        reset();h=Human(c['T'],c['pose']);s=SHORT[n];skin.make(c['skin'],'skin_'+s+'_',c['tint'],OLD[n]);P=head_hands(h,s,c,0);O,H=groom(h,s);P+=[(q,)+v for q,v in O.items() if q[0]!='_']
-        M={};mt=lambda k:M.setdefault(k,bmat(k,'thatch',0,(1.6,1.6,1.7) if 'white' in k else (.10,.085,.08)) if k.startswith('hair') else bmat(k,'eye' if k=='eye' else k,0 if k=='eye' else .25));show(P,mt);z=h.eyes()[0][0][2]-3;x=h.eyes()[0][0][0];studio([(s,(x+62,-18,z+3),(x-8,0,z-2),30)],32,480,540);print(s,z,sum(len(p[4]) for p in P))
+        reset();h=Human(c['T'],c['pose'],c.get('head',1.));s=SHORT[n];skin.make(c['skin'],'skin_'+s+'_',c['tint'],OLD[n]);P=head_hands(h,s,c,0);O,H=groom(h,s);from hair import lashes;P.append(('hair',)+lashes(h,s));paint.paint(h,H,s,H.line,OLD[n]);P+=[(q,)+v for q,v in O.items() if q[0]!='_']
+        M={};mt=lambda k:M.setdefault(k,bmat(k,'hair',0,(.95,.93,.90) if 'white' in k else (.040,.033,.030)) if k.startswith('hair') else bmat(k,'eye' if k=='eye' else k,0 if k=='eye' else .25));show(P,mt);z=h.eyes()[0][0][2]-3;x=h.eyes()[0][0][0];studio([(s,(x+58,-20,z+2),(x-8,0,z-2),30)],40,640,720);print(s,z,sum(len(p[4]) for p in P))

@@ -1,18 +1,23 @@
-import sys
+import sys,pickle
 from garment import *;from geo import rng
 TINT={}
 def T(n,tex,tint,rough=1,bump=1): TINT[n]=(tex,tint,rough,bump);return n
 T('robe_crimson','silk',(.42,.040,.065),1.55);T('cloak_crimson','hemp',(.46,.040,.060));T('robe_undyed','hemp',(1.02,.93,.78));T('robe_white','hemp',(1.28,1.25,1.18));T('robe_ochre','hemp',(.78,.55,.34));T('robe_green','hemp',(.40,.47,.31));T('robe_skirt','hemp',(.62,.60,.62));T('cord_dark','hemp',(.16,.13,.12))
 T('armor_steel','steel',(.62,.64,.68));T('armor_dark','steel',(.34,.35,.38));T('brass','steel',(1.5,1.05,.48),.85);T('leather_red','leather',(.42,.075,.065));T('leather_black','leather',(.10,.09,.09));T('cord_red','hemp',(.60,.06,.06));T('hat_black','hemp',(.075,.07,.07),.8)
-T('hair','hair',(.040,.033,.030),.95);T('hair2','hair',(.040,.033,.030),.95);T('hairwhite','hair',(.95,.93,.90),1.05);T('plume','hair',(.62,.035,.045))
+T('robe_indigo','hemp',(.20,.25,.38));T('robe_madder','hemp',(.46,.23,.17));T('robe_ash','hemp',(.50,.45,.39));T('robe_grey','hemp',(.80,.79,.77));T('teeth','hanji',(.80,.72,.58),.75);T('hair','hair',(.040,.033,.030),.95);T('hair2','hair',(.040,.033,.030),.95);T('hairwhite','hair',(.95,.93,.90),1.05);T('plume','hair',(.62,.035,.045))
 class Kit:
     def __init__(s): s.p={}
     def m(s,n): return s.p.setdefault(n,Mesh())
     def add(s,n,V,N,U,F): s.m(n).add(V,N,U,F)
     def obj(s,n,o): V,N,U,F=baked(o);s.add(n,V,N,np.c_[U[:,0],1-U[:,1]] if 0 else U,F)
+class Sub:
+    """머리를 따라 움직이는 물건을 따로 모은다."""
+    def __init__(s,k): s.k=k
+    def m(s,n): return s.k.m(n+'~h')
+    def add(s,n,*a): s.k.add(n+'~h',*a)
 def sl(h,s,R,r1=(8.5,8.5,9.5,11)):
-    J=h.J;a,e,w=J['upperarm01.'+s],J['lowerarm01.'+s],J['wrist.'+s];c=J['shoulder01.'+s];a0=a*.55+c*.45+[0,0,-1];d=(w-e)/np.linalg.norm(w-e);return [a0,a,(a+e)/2,e+[0,0,-.6],w-d*1.5],r1
-def cutw(h,s,rr=16): J=h.J;e,w=J['lowerarm01.'+s],J['wrist.'+s];d=(w-e)/np.linalg.norm(w-e);return (w-d*2.2,d,rr)
+    J=h.J;a,e,w=J['upperarm01.'+s],J['lowerarm01.'+s],J['wrist.'+s];c=J['shoulder01.'+s];a0=a*.55+c*.45+[0,0,-1];d=(w-e)/np.linalg.norm(w-e);return [a0,a,(a+e)/2,e+[0,0,-.6],w+d*1.5],r1
+def cutw(h,s,rr=16): J=h.J;e,w=J['lowerarm01.'+s],J['wrist.'+s];d=(w-e)/np.linalg.norm(w-e);return (w+d*.8,d,rr)
 def necktop(h): return h.J['neck01'][2]+4.2
 def resample(P,N,step=1.4):
     P=np.asarray(P,float);N=np.asarray(N,float);L=np.r_[0,np.cumsum(np.linalg.norm(np.diff(P,axis=0),axis=1))];t=np.linspace(0,L[-1],max(6,int(L[-1]/step)));return [np.stack([np.interp(t,L,Q[:,k]) for k in range(3)],1) for Q in(P,N)]
@@ -51,7 +56,7 @@ def trousers(B,h,name,z1,z0,ea=1.0):
 def under(B,h,K,*a): t=trousers(B,h,'tr',*a);K.obj('robe_white',t);t.modifiers.new('c','COLLISION');t.collision.thickness_outer=.004;t.collision.use_culling=False
 def keeper(h,K):
     B=Body(h);B.collider();top=necktop(h);wz=h.J['spine03'][2]-1;c0=B.slice(wz);under(B,h,K,wz-8,9)
-    o=garment(B,'po',[(top,.6,.6,6,6),(top-5,1.6,2.,8,11),(top-14,2.6,2.6,0,0),(wz+9,3.4,3.,0,0),(wz+3,2.0,1.6,0,0),(wz-3,2.0,1.6,0,0),(wz-14,3.6,4.2,0,0),(72,6.5,8.,15,21),(29,11,13,20,26)],[sl(h,'L',0,(7.0,7.2,8.0,9.6,12.5)),sl(h,'R',0,(7.0,7.2,8.0,9.6,12.5))],1.45,[cutw(h,'L',14),cutw(h,'R',14)],[(wz-2.2,wz+2.2,1.),(top-4,top,.7)],48,uvtile=26,vn=(5.0,12))
+    o=garment(B,'po',[(top,.6,.6,6,6),(top-5,1.0,.9,7,9),(top-14,1.7,1.2,0,0),(wz+9,3.4,3.,0,0),(wz+3,2.0,1.6,0,0),(wz-3,2.0,1.6,0,0),(wz-14,3.6,4.2,0,0),(72,6.5,8.,15,21),(29,11,13,20,26)],[sl(h,'L',0,(6.4,6.1,5.8,6.0,6.9)),sl(h,'R',0,(6.4,6.1,5.8,6.0,6.9))],1.12,[cutw(h,'L',10),cutw(h,'R',10)],[(wz-2.2,wz+2.2,1.),(top-4,top,.7)],56,uvtile=26,vn=(5.0,12),shrink=-.085,bend=.05)
     K.obj('robe_white',under_v(B,top,14));K.obj('robe_undyed',o);S=Surf(o);collar(K,S,h,B,'robe_white',top,wz+1.5,4.6,9.5,src=o.name);p=belt(K,S,B,'cord_dark',wz,1.5,1.0,1.);k=np.argmax(p[:,0]);q=p[k]
     for dy,L in((-.9,30),(1.0,36)): tassel(K,'cord_dark',q+[.8,dy,0],[1,0,0],L)
     m=Mesh();lathe(m,[(.01,-1.7),(1.5,-1),(1.7,0),(1.4,1.1),(.01,1.6)],12,10,c=q+[1.2,0,0],R=Ry(90));K.m('cord_dark').merge(m)
@@ -61,13 +66,13 @@ def hat(K,H,h):   # 챙 달린 검은 갓
     lathe(K.m('hat_black'),[(r*1.95,-.9),(r*1.6,-.1),(r*1.25,.25),(r*1.02,.35),(r*1.0,1.2),(r*.99,4),(r*.95,6.6),(r*.84,8.6),(r*.6,9.9),(r*.3,10.4),(.01,10.5)],56,26,c=cc,R=R,wob=.012);lathe(K.m('hat_black'),[(r*.98,.1),(r*1.25,-.05),(r*1.6,-.4),(r*1.95,-1.15),(r*1.965,-1.0),(r*1.95,-.9)],56,26,c=cc,R=R,wob=.012);lathe(K.m('cord_dark'),[(r*1.03,.45),(r*1.045,1.1),(r*1.03,2.3),(r*1.01,2.6)],56,26,c=cc,R=R,wob=.012)
 def child(h,K):
     B=Body(h);B.collider();top=necktop(h)-.6;wz=h.J['spine03'][2]-1;under(B,h,K,wz-6,8,.8)
-    o=garment(B,'po',[(top,.6,.6,5,5),(top-4,1.5,1.8,6,8),(top-11,2.2,2.2,0,0),(wz+7,3.,2.8,0,0),(wz+2.4,1.7,1.5,0,0),(wz-2.4,1.7,1.5,0,0),(wz-10,3.4,3.8,0,0),(46,6.5,7.5,13,17),(38,7.5,8.5,14,18)],[sl(h,'L',0,(5.2,5.4,6.0,7.2,9)),sl(h,'R',0,(5.2,5.4,6.0,7.2,9))],1.2,[cutw(h,'L',10.5),cutw(h,'R',10.5)],[(wz-1.8,wz+1.8,1.),(top-3,top,.7)],46,uvtile=22,vn=(3.9,9.5))
+    o=garment(B,'po',[(top,.6,.6,5,5),(top-4,.9,.8,5,7),(top-11,1.5,1.1,0,0),(wz+7,3.,2.8,0,0),(wz+2.4,1.7,1.5,0,0),(wz-2.4,1.7,1.5,0,0),(wz-10,3.4,3.8,0,0),(46,6.5,7.5,13,17),(38,7.5,8.5,14,18)],[sl(h,'L',0,(4.7,4.5,4.4,4.6,5.4)),sl(h,'R',0,(4.7,4.5,4.4,4.6,5.4))],.95,[cutw(h,'L',8.5),cutw(h,'R',8.5)],[(wz-1.8,wz+1.8,1.),(top-3,top,.7)],56,uvtile=22,vn=(3.9,9.5),shrink=-.085,bend=.05)
     K.obj('robe_white',under_v(B,top,11,.8));K.obj('robe_green',o);S=Surf(o);collar(K,S,h,B,'robe_white',top,wz+1.5,3.8,7,tile=22,src=o.name);p=belt(K,S,B,'cord_red',wz,1.8,.7,.8);q=p[np.argmax(p[:,0])];tassel(K,'cord_red',q+[.6,.6,0],[1,0,0],15,.3,3);tassel(K,'cord_red',q+[.6,-.8,0],[1,0,0],12,.3,3)
     shoes(K,h,'leather_black',10)
 def grandmother(h,K):
     B=Body(h);B.collider();top=necktop(h)-1;wz=h.J['spine03'][2]+2
     s=garment(B,'chima',[(wz+7,1.2,1.2,0,0),(wz+1,1.8,1.8,0,0),(wz-9,4,5,0,0),(55,10,12,20,25),(4,17,18,29,33)],[],1.55,[],[(wz+3,wz+9,1.)],46,uvtile=26,mass=.4,core=None);K.obj('robe_skirt',s);s.modifiers.new('c','COLLISION');s.collision.thickness_outer=.004
-    o=garment(B,'jeo',[(top,.6,.6,6,6),(top-5,1.6,2.,8,11),(top-14,2.6,2.6,0,0),(wz+6,3.6,3.2,0,0),(wz-1,2.9,2.7,0,0),(wz-6,2.9,2.7,0,0),(wz-15,5.4,6.,0,0),(wz-27,9.5,10.5,17,22)],[sl(h,'L',0,(6.6,6.8,7.4,8.6,10.6)),sl(h,'R',0,(6.6,6.8,7.4,8.6,10.6))],1.4,[cutw(h,'L',11),cutw(h,'R',11)],[(wz-5.5,wz-1.5,1.),(top-4,top,.7)],46,uvtile=26,vn=(4.9,11.5))
+    o=garment(B,'jeo',[(top,.6,.6,6,6),(top-5,1.0,.9,7,9),(top-14,1.7,1.2,0,0),(wz+6,3.6,3.2,0,0),(wz-1,2.9,2.7,0,0),(wz-6,2.9,2.7,0,0),(wz-15,5.4,6.,0,0),(wz-27,9.5,10.5,17,22)],[sl(h,'L',0,(5.7,5.4,5.2,5.4,6.2)),sl(h,'R',0,(5.7,5.4,5.2,5.4,6.2))],1.08,[cutw(h,'L',9),cutw(h,'R',9)],[(wz-5.5,wz-1.5,1.),(top-4,top,.7)],56,uvtile=26,vn=(4.9,11.5),shrink=-.08,bend=.05)
     K.obj('robe_white',under_v(B,top,13))
     c=B.slice(wz-3);c=np.array([c[0],c[2]]);neckline(o,30,True);outside(o,s,c,wz-4);neckline(o,14,True);outside(o,s,c,wz-4,rounds=2);K.obj('robe_ochre',o);S=Surf(o);collar(K,S,h,B,'robe_white',top,wz+3,4.8,7.5,src=o.name)
     p=belt(K,S,B,'robe_white',wz-3.5,2.6,.5,1.2);q=p[np.argmax(p[:,0])]
@@ -150,6 +155,7 @@ def general(h,K,H):
     for q in np.linspace(.35,2*np.pi-.35,30): P.append([c[0]+np.cos(q)*9.2,np.sin(q)*9.2,top-.5-1.5*np.cos(q)]);N.append([np.cos(q),np.sin(q),.5])
     ribbon(K.m('leather_black'),P,N,5.5,.5,.4,20)
     # 투구
+    K=Sub(K)
     k=H.k;hc=H.out([H.c[0]+.2,0,H.top-6.3*k]);R=h.hR;r=H.w*1.10+1.0;m=K.m('armor_steel');dome=[(r*1.12,0),(r*1.13,.4),(r*1.12,2.4),(r*1.09,5),(r*1.0,8.4),(r*.80,11.6),(r*.50,14),(r*.22,15.4),(r*.13,16.0)]
     sx=lambda q:1.14 if 0 else 1.
     def el(pr,seg,surf): t=Mesh();lathe(t,pr,seg,30);v,n,u,f=t.arrays();v=v*[1.17,1,1];n=n/[1.17,1,1];n/=np.linalg.norm(n,axis=1,keepdims=True);K.m(surf).add(v@R.T+hc,n@R.T,u,f)
@@ -175,6 +181,7 @@ def general(h,K,H):
     for _ in range(620):                              # 붉은 술
         a=X.r.random()*6.283;q=X.r.random()**.6;L=X.r.uniform(20,31);d=np.array([-.75-.35*q*np.cos(a),q*np.sin(a)*.62,.0]);t=np.linspace(0,1,9)[:,None];P=b+[0,0,23.6]+np.array([np.cos(a),np.sin(a),0])*.5+[0,0,1]*(6.5*t*(1-t*.2))*(1-.5*q)*1.0+d*t**.8*7.5+np.array([0,0,-1])*L*t**2.1;X.strand(P,.075,3,.5)
     v,n,u,f=X.m.arrays();K.add('plume',(v)@h.hR.T+h.ht,n@h.hR.T,u,f)
+    K=K.k
     # 망토
     hb=Mesh();qs=np.linspace(0,2*np.pi,49);zz=np.linspace(50,ztop+4,24);grid(hb,np.array([[sf(q,z,2.6+(np.clip((wz-z)*.045,0,3) if z<wz else 0)) for z in zz] for q in qs]),np.zeros((49,24,2)),closed_u=True);v,_,_,f=hb.arrays();co=obj('ac',v,f);co.modifiers.new('c','COLLISION');co.collision.thickness_outer=.01
     for s in 'LR':
@@ -198,14 +205,40 @@ def general(h,K,H):
     shoes(K,h,'leather_black',30)
 def dressed(name,cast_=None):
     from cast import cast;from faces import head_hands,SHORT;from hair import groom
-    c=(cast_ or cast())[name];s=SHORT[name];reset();h=Human(c['T'],c['pose']);K=Kit();hh=head_hands(h,s,c,0);O,H=groom(h,s)
+    c=(cast_ or cast())[name];s=SHORT[name];reset();h=Human(c['T'],c['pose'],c.get('head',1.));K=Kit();hh=head_hands(h,s,c,0);O,H=groom(h,s)
     if s=='general': general(h,K,H)
-    elif s=='keeper': keeper(h,K);hat(K,H,h)
-    elif s=='grandmother': grandmother(h,K)
+    elif s=='keeper': keeper(h,K);hat(Sub(K),H,h)
+    elif s in('grandmother','woman'): grandmother(h,K)
+    elif s in('youth','elder'): keeper(h,K)
     else:
-        child(h,K);t=O.pop('_tie');lathe(K.m('cord_red'),[(.01,-1.4),(1.4,-1),(1.6,0),(1.4,1),(.01,1.4)],14,10,c=t)
-        for sg in(-1,1): ribbon(K.m('cord_red'),[t+[-.6,sg*(.3+q*1.6),-q*9] for q in np.linspace(0,1,8)],[[-1,0,0]]*8,1.6,.2,.3,20)
-    P=hh+[(n,)+m.arrays() for n,m in K.p.items() if m.v]+[(n,)+v for n,v in O.items() if n[0]!='_'];return h,P
+        child(h,K);t=O.pop('_tie');q=Sub(K);lathe(q.m('cord_red'),[(.01,-1.4),(1.4,-1),(1.6,0),(1.4,1),(.01,1.4)],14,10,c=t)
+        for sg in(-1,1): ribbon(q.m('cord_red'),[t+[-.6,sg*(.3+a*1.6),-a*9] for a in np.linspace(0,1,8)],[[-1,0,0]]*8,1.6,.2,.3,20)
+    # 얼굴의 움직임: 눈을 감은 얼굴과 입을 벌린 얼굴을 따로 만들어 그 차이를 정점에 적는다
+    from hair import lashes
+    from scipy.spatial import cKDTree
+    T0=c['T'];Tb={k:v for k,v in T0.items() if 'opened-up' not in k};X='expression/units/asian/'
+    for d in('left','right'): Tb[X+f'eye-{d}-closure']=1.
+    Tm=dict(T0);Tm[X+'mouth-open']=1.
+    hb,hm=[Human(t,c['pose'],c.get('head',1.)) for t in(Tb,Tm)]
+    def skinv(q):
+        V,UV,f,ft=q.part(lambda c3,u:u[:,0]>.60);o=obj('q',V,f);m=o.modifiers.new('s','SUBSURF');m.levels=m.render_levels=1;e=o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh();v=np.zeros(len(e.vertices)*3);e.vertices.foreach_get('co',v);bpy.data.objects.remove(o);return v.reshape(-1,3)*[100,-100,100]
+    A0,A1,A2=skinv(h),skinv(hb),skinv(hm);kd=cKDTree(A0);G=base()[4];bi=np.unique(base()[2][G=='body']);kw=cKDTree(h.V[bi])
+    def mot(V,root=None,rigid=None):
+        r=V if root is None else root;_,i=kd.query(r);M=np.zeros((len(V),7),'f4');M[:,:3]=(A1-A0)[i];M[:,3:6]=(A2-A0)[i]
+        d,j=kw.query(r,k=4);w=1/(d+.05);M[:,6]=(h.hw[bi][j]*w).sum(1)/w.sum(1)
+        if rigid is not None: M[:,:6]=0;M[:,6]=rigid
+        return M
+    P=[];MO=[]
+    for q in hh: P.append(q);MO.append(mot(q[1],None,1. if q[0]=='eye' else None))
+    l0,l1,l2=[lashes(q,s) for q in(h,hb,hm)];assert len(l0[0])==len(l1[0])==len(l2[0]);z=mot(l0[0]);z[:,:3]=l1[0]-l0[0];z[:,3:6]=l2[0]-l0[0];P.append(('hair',)+l0);MO.append(z)
+    for g in('helper-upper-teeth','helper-lower-teeth'):
+        f=base()[2][G==g];i,v=np.unique(f,return_inverse=True);v=v.reshape(-1,4);f3=np.concatenate([v[:,[0,1,2]],v[:,[0,2,3]]]);p=h.V[i];n=p-p.mean(0);n/=np.linalg.norm(n,axis=1,keepdims=True);z=mot(p,None,1.);z[:,3:6]=hm.V[i]-p;P.append(('teeth',p,n,p[:,1:]*.05,f3));MO.append(z)
+    RN={'woman':{'robe_ochre':'robe_indigo','robe_skirt':'robe_madder'},'youth':{'robe_undyed':'robe_ash'},'elder':{'robe_undyed':'robe_grey'}}.get(s,{})
+    for n,m in K.p.items():
+        if m.v: a=m.arrays();b=n.split('~')[0];P.append((RN.get(b,b),)+a);MO.append(mot(a[0],None,1. if '~h' in n else 0.))
+    for n,v in O.items():
+        if n[0]!='_': P.append((n,)+v);MO.append(mot(v[0],H.roots[n]))
+    pivot=h.J['neck02'];pickle.dump(dict(M=MO,pivot=pivot),open(f'motion_{s}.pkl','wb'));return h,P
 if __name__=='__main__':
     from faces import *;import pickle,time
     for n in SHORT:

@@ -9,6 +9,9 @@
 
 class APawn;
 class APlayerController;
+class ARescueMissionActor;
+class AStoryPlaceActor;
+class AWitnessActor;
 
 /**
  *  Simple GameMode for a first person game
@@ -22,6 +25,7 @@ public:
 	AGoryeoProjectGameMode();
 
 	virtual void StartPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 
 protected:
 
@@ -32,6 +36,14 @@ protected:
 	/** Scene file inside the SceneData folder */
 	UPROPERTY(EditDefaultsOnly, Category="Story")
 	FString StoryPlaceFile = TEXT("GaegyeongNight.scene");
+
+	/** Scene file of the same alley three days later, when it is burning */
+	UPROPERTY(EditDefaultsOnly, Category="Story")
+	FString BurningPlaceFile = TEXT("GaegyeongFire.scene");
+
+	/** Lets the P key switch between the two scenes. Only until the story connects them. */
+	UPROPERTY(EditDefaultsOnly, Category="Prototype")
+	bool bAllowPlaceSwitchKey = true;
 
 	/** Walking speed in the alley (cm/s) */
 	UPROPERTY(EditDefaultsOnly, Category="Story", meta=(ClampMin="50"))
@@ -46,10 +58,29 @@ private:
 	/** Waits for the player pawn, then sets up the story place or the prototype line-up. */
 	void PrepareStory();
 
-	bool BuildStoryPlace(APlayerController* PlayerController, APawn* PlayerPawn);
+	/** Fades to black, then opens another scene file. */
+	void TravelToPlace(const FString& PlaceFile);
+	void FinishTravel();
+
+	bool BuildStoryPlace(const FString& PlaceFile, APlayerController* PlayerController, APawn* PlayerPawn);
+	void SpawnWitnesses(const AStoryPlaceActor& StoryPlace);
 	void SpawnPrototypeWitnesses(const APawn* PlayerPawn);
 
 	FTimerHandle PrepareStoryTimer;
+	FTimerHandle TravelTimer;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AStoryPlaceActor> CurrentPlace;
+
+	/** The tasks in the burning alley */
+	UPROPERTY(Transient)
+	TObjectPtr<ARescueMissionActor> RescueMission;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AWitnessActor>> PlaceWitnesses;
+
+	FString CurrentPlaceFile;
+	FString NextPlaceFile;
 };
 
 

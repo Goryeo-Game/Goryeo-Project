@@ -15,6 +15,12 @@ public:
 	/** 파일이 없거나 읽을 수 없으면 nullptr을 돌려준다. */
 	static UStorySoundWave* Load(UObject* Outer, const FString& RelativePath, bool bRepeat);
 
+	/** 처음부터 Seconds만큼 지난 때의 소리 크기 (0~1). 말하는 입을 움직이는 데 쓴다. */
+	float GetLoudnessAt(double Seconds) const;
+
+	/** 파일에 담긴 소리의 길이 */
+	float GetFileSeconds() const;
+
 	virtual int32 OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples) override;
 
 private:
@@ -25,4 +31,5 @@ private:
 	/** 소리를 만드는 쪽에서만 읽고 쓴다. */
 	int32 ReadPosition = 0;
 	bool bRepeatForever = false;
+	int32 FileSampleRate = 0;
 };

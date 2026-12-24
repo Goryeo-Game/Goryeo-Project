@@ -4,7 +4,8 @@ from scipy.signal import resample_poly,butter,sosfilt,fftconvolve
 from tts import *
 SR=32000
 # 화자 번호, 빠르기, 높낮이(1보다 크면 높고 어리게), 떨림, 크기(dB)
-CAST={'JiChaemun':(6,.93,.97,0,-20),'OpenGateGrandmother':(4,.88,.95,.011,-21),'GranaryKeeper':(9,1.0,1.04,0,-22.5),'ChildLearningLetters':(1,.95,1.13,0,-21)}
+CAST={'JiChaemun':(6,.93,.97,0,-20),'OpenGateGrandmother':(4,.88,.95,.011,-21),'GranaryKeeper':(9,1.0,1.04,0,-22.5),'ChildLearningLetters':(1,.95,1.13,0,-21),
+      'NeighborWoman':(3,1.03,1.02,0,-19),'NeighborYouth':(8,1.02,1.07,0,-19),'NeighborElder':(7,.90,.91,.012,-19.5)}
 def lines(f):
     """목소리 파일 이름은 대사의 키와 같다: 인물_묶음_번호"""
     s=open(f,encoding='utf-8-sig').read();return re.findall(r'LOCTEXT\("((\w+?)_(\w+?)_(\d))",\s*"([^"]+)"\)',s)
@@ -18,9 +19,38 @@ def treat(x,sr,p,trem,db):
     if trem: x=x*(1+.10*np.sin(w+.6))
     x=sosfilt(butter(2,75,'high',fs=SR,output='sos'),x);f=int(.02*SR);x[:f]*=np.linspace(0,1,f);x[-f:]*=np.linspace(1,0,f);x=room(x)
     a=abs(x)>.02;x=x*10**(db/20)/np.sqrt((x[a]**2).mean());return np.tanh(x*1.1)/1.1
+COUGH={'NeighborWoman':(31,235),'NeighborYouth':(12,150),'NeighborElder':(33,112)}
+def loud(x):
+    """멀리 대고 외치는 목소리: 가슴소리를 줄이고 또렷한 높은 소리를 키운다."""
+    lo=sosfilt(butter(1,260,'high',fs=SR,output='sos'),x);hi=sosfilt(butter(2,[1300,4200],'band',fs=SR,output='sos'),x);y=lo+.75*hi;return np.tanh(y*1.6)/1.6
+def pieces(text):
+    """말을 숨 쉬는 자리에서 나눈다. '콜록'은 기침 소리로 바꾼다."""
+    for q in re.findall(r'[^.!?…]+[.!?…]*',text):
+        q=q.strip()
+        if q: yield q
+def perform(t,r,key,who,text):
+    """급한 말은 한 번에 읽지 않고, 마디마다 여러 번 읽어 가장 또렷하고 억양이 살아 있는 것을 고른다."""
+    from effects import cough
+    from scipy.signal import resample_poly
+    sid,sp,p,tr,db=CAST[who];call='_Call_' in key;cl=lambda s:re.sub(r'[^가-힣]','',s);out=[];worst=1.;heard=[]
+    for q in pieces(text):
+        if cl(q).replace('콜록','')=='':
+            c=resample_poly(cough(*COUGH[who]),SR,44100);i=np.where(abs(c)>abs(c).max()*.04)[0];c=c[i[0]:i[-1]];out+=[c*10**((db-2)/20)/np.sqrt((c**2).mean()),np.zeros(int(.16*SR))];continue
+        best=None
+        for take in range(7):
+            x,sr=say(t,q,sid,sp*(1.05 if call else .98)/p*(1+.03*(take%3-1)));h=r(x,sr);a=difflib.SequenceMatcher(None,cl(q),cl(h)).ratio();f=f0(x,sr);wide=0 if f is None else min(np.log2(f[2]/f[0]),.9);s=a*2+wide*(.5 if call else .25)
+            if best is None or s>best[0]: best=(s,x,h,a)
+        y=treat(best[1],sr,p*(1.05 if call else 1),tr,db)
+        if call: y=loud(y);y=y*10**((db+1.5)/20)/np.sqrt((y[abs(y)>.02]**2).mean());y=np.tanh(y)
+        y=y[:len(y)-int(.22*SR)] if len(y)>SR*.6 else y;f=int(.05*SR);y[-f:]*=np.linspace(1,0,f)
+        out+=[y,np.zeros(int((.10 if q[-1] in '!?' else .20)*SR))];worst=min(worst,best[3]);heard.append(best[2])
+    return np.concatenate(out),worst,' / '.join(heard)
 if __name__=='__main__':
     t=load();r=asr();cl=lambda s:re.sub(r'[^가-힣]','',s)
     for key,who,_,_,text in lines(sys.argv[1]):
+        if who not in CAST: continue
+        if who in COUGH:
+            y,q,h=perform(t,r,key,who,text);y=np.r_[np.zeros(int(.04*SR)),y,np.zeros(int(.12*SR))];sf.write(f'out/Voices/{key}.wav',y.astype('f4'),SR,subtype='PCM_16');print(key,round(q,2),round(len(y)/SR,1),'초 최대',round(abs(y).max(),2),'|',h,flush=True);continue
         sid,sp,p,tr,db=CAST[who];best=None
         for take in range(4):
             x,sr=say(t,text,sid,sp/p);h=r(x,sr);q=difflib.SequenceMatcher(None,cl(text),cl(h)).ratio()

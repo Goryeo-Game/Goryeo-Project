@@ -19,7 +19,11 @@ def make(skin,out,tint,old=0.,stubble=0.):
         Image.fromarray((np.dstack([np.clip(a,0,1),np.clip(h,0,1)])*255).astype('u1'),'RGBA').save(f'tex/{out}{k}_A.png');Image.fromarray((np.dstack([n,r])*255).astype('u1'),'RGBA').save(f'tex/{out}{k}_N.png')
 def remap(uv,k): u0,v0,u1,v1,_,_=RG[k];o=uv.copy();o[:,0]=(uv[:,0]-u0)/(u1-u0);o[:,1]=(uv[:,1]-(1-v1))/(v1-v0);return o
 def eye():
-    N=512;y,x=np.mgrid[0:N,0:N].astype('f4');r=np.hypot(x-N/2,y-N/2)/(N/2);t=np.arctan2(y-N/2,x-N/2);fib=nz(8,N*4,2,5)[4];fi=np.interp((t+np.pi)/(2*np.pi)*N*4,np.arange(N*4),fib);ir=.50
-    a=np.ones((N,N,3),'f4')*[.74,.68,.63];v=nz(N,N,5,6);a-=np.clip(r-.72,0,1)[...,None]*[.25,.55,.55];a-=(np.clip(v-1.2,0,1)*.10*(r>.6))[...,None]*[.2,1,1]
-    iris=np.array([.085,.040,.020])*(1+.35*fi[...,None]*(r[...,None]/ir))+np.clip(1-abs(r-.30)/.12,0,1)[...,None]*[.05,.022,.008];m=np.clip((ir-r)/.035,0,1)[...,None];a=a*(1-m)+iris*m;a*=(1-.75*np.exp(-((r-ir)/.035)**2))[...,None];a*=np.clip((r-.20)/.03,.02,1)[...,None]
-    Image.fromarray((np.dstack([np.clip(a,0,1)**(1/2.2),np.full((N,N),.5)])*255).astype('u1'),'RGBA').save('tex/eye_A.png');Image.fromarray((np.dstack([np.full((N,N),.5),np.full((N,N),.5),np.ones((N,N)),np.full((N,N),.07)])*255).astype('u1'),'RGBA').save('tex/eye_N.png')
+    N=1024;y,x=np.mgrid[0:N,0:N].astype('f4');X=(x-N/2)/(N/2);Y=(y-N/2)/(N/2);r=np.hypot(X,Y);t=np.arctan2(Y,X);u=(t+np.pi)/(2*np.pi);ir=.47;sm=lambda a,b,q:(lambda w:w*w*(3-2*w))(np.clip((q-a)/(b-a),0,1))
+    def ring(n,sd,s): q=nz(8,n,s,sd)[4];return np.interp(u*n,np.arange(n),q)
+    a=np.ones((N,N,3),'f4')*[.60,.545,.50];v=nz(N,N,60,6);a*=1+.03*v[...,None];a*=1-sm(.55,1.,r)[...,None]*[.22,.42,.44]          # 흰자는 희지 않다
+    w=np.abs(nz(N,N,9,8));ve=np.clip(1-w*9,0,1)*sm(.52,.80,r)*np.clip(.3+.6*nz(N,N,40,9),0,1);a*=1-ve[...,None]*[.10,.55,.52]
+    f=ring(4096,5,2.2);g=ring(2048,15,6);rr=r/ir;iris=np.array([.050,.023,.011])*(1+.42*f*sm(.25,.6,rr)+.25*g)[...,None]*(1.15-.55*sm(.55,1.,rr))[...,None]+np.exp(-((rr-.47)/.10)**2)[...,None]*[.028,.012,.004]
+    m=1-sm(ir-.035,ir+.022,r+.004*g);a=a*(1-m[...,None])+np.clip(iris,.004,1)*m[...,None];a*=1-(.72*np.exp(-((r-ir)/.045)**2))[...,None];a*=np.clip((r-.185)/.022,.012,1)[...,None]
+    sh=sm(.02,.46,X)*.72+sm(.22,.62,-X)*.30+sm(.45,.95,np.abs(Y))*.45;a*=1-np.clip(sh,0,.88)[...,None]*[.93,1,1]                      # 위 눈꺼풀 그늘. 그림의 오른쪽이 얼굴의 위다
+    Image.fromarray((np.dstack([np.clip(a,0,1)**(1/2.2),np.full((N,N),.5)])*255).astype('u1'),'RGBA').save('tex/eye_A.png');Image.fromarray((np.dstack([np.full((N,N),.5),np.full((N,N),.5),np.ones((N,N)),np.full((N,N),.05)])*255).astype('u1'),'RGBA').save('tex/eye_N.png')

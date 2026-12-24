@@ -102,14 +102,14 @@ def garment(B,name,prof,sleeves=(),voxel=1.7,cut=(),pin=(),frames=45,wind=0,mass
             if z0<=p[2]<=z1 and per[i]==per[t].max() if t.any() else False: g.add([i],wt,'REPLACE')
     if extra: extra(o,V,g)
     if frames:
-        c=o.modifiers.new('cloth','CLOTH');s=c.settings;s.quality=6;s.mass=mass;s.tension_stiffness=s.compression_stiffness=stiff;s.shear_stiffness=4;s.bending_stiffness=bend;s.air_damping=1.5;s.vertex_group_mass='pin';s.effector_weights.gravity=grav;s.shrink_min=shrink
+        c=o.modifiers.new('cloth','CLOTH');s=c.settings;s.quality=7;s.mass=mass;s.tension_stiffness=s.compression_stiffness=stiff;s.shear_stiffness=4;s.bending_stiffness=bend;s.air_damping=1.5;s.vertex_group_mass='pin';s.effector_weights.gravity=grav;s.shrink_min=shrink
         c.collision_settings.collision_quality=3;c.collision_settings.distance_min=.004;c.collision_settings.use_self_collision=False;c.point_cache.frame_start=1;c.point_cache.frame_end=frames
         sc=bpy.context.scene;sc.frame_start=1;sc.frame_end=frames
         for fr in range(1,frames+1): sc.frame_set(fr)
         bpy.context.view_layer.objects.active=o;o.select_set(True);bpy.ops.object.modifier_apply(modifier='cloth')
     neckline(o)
     if thick: q=o.modifiers.new('k','SOLIDIFY');q.thickness=thick*.01;q.offset=1
-    q=o.modifiers.new('sm','SMOOTH');q.factor=.35;q.iterations=2;o.data.polygons.foreach_set('use_smooth',[True]*len(o.data.polygons));return o
+    q=o.modifiers.new('sm','SMOOTH');q.factor=.3;q.iterations=1;o.data.polygons.foreach_set('use_smooth',[True]*len(o.data.polygons));return o
 def under_v(B,top,depth,off=1.0):
     """깃 사이로 보이는 속저고리"""
     o=B.shell(off,0,0);import bmesh;c=B.slice(top-6);bm=bmesh.new();bm.from_mesh(o.data)

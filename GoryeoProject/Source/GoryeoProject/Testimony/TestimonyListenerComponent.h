@@ -39,6 +39,9 @@ public:
 	/** 지금까지 알게 된 것. 이야기를 들은 사람의 이름과 물어본 말의 이름이 들어 있다. */
 	const TSet<FName>& GetKnowledge() const { return Knowledge; }
 
+	/** 이야기 밖에서 겪은 일도 아는 것에 더한다. */
+	void AddKnowledge(FName NewKnowledge) { Knowledge.Add(NewKnowledge); }
+
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 protected:

@@ -42,10 +42,25 @@ def F_(names,h=False):
     B0,UV,F,FT,G=base();m=np.isin(G,names);f,ft=F[m],FT[m]
     if h: c=UV[ft].mean(1);q=B0[f].mean(1);f=f[(c[:,0]>.635)&(np.abs(q[:,0])<1.15)&(q[:,1]>B0[f][:,:,1].max()-3.2)]
     return f
+@lru_cache
+def headw(n):
+    """정점마다 머리를 따라 움직이는 정도(0~1). 목에서 서서히 줄어든다."""
+    B=SK['bones'];w=np.zeros(n);al=np.zeros(n)
+    def isin(b,a):
+        while b:
+            if b==a: return True
+            b=B[b]['parent']
+        return False
+    for b,l in WT.items():
+        k=1. if isin(b,'head') else {'neck03':.75,'neck02':.5,'neck01':.2}.get(b,0.)
+        for i,q in l: w[int(i)]+=k*q;al[int(i)]+=q
+    return w/np.maximum(al,1e-6)
 class Human:
-    def __init__(s,T,pose):
+    def __init__(s,T,pose,head=1.):
         """pose: 뼈 이름 -> 함수(현재 방향) 또는 회전행렬. MakeHuman 좌표(X 왼쪽, Y 위, Z 앞)"""
-        V=shape(T);J={k:V[v].mean(0) for k,v in SK['joints'].items()};B=SK['bones'];M={}
+        V=shape(T);s.hw=headw(len(V))
+        if head!=1: c=V[SK['joints'][SK['bones']['neck02']['head']]].mean(0);V=V+(V-c)*((head-1)*np.clip(s.hw,0,1))[:,None]
+        J={k:V[v].mean(0) for k,v in SK['joints'].items()};B=SK['bones'];M={}
         def world(n):
             if n in M: return M[n]
             b=B[n];P=world(b['parent']) if b['parent'] else np.eye(4);h=J[b['head']];t=J[b['tail']];R=np.eye(4);q=pose.get(n)

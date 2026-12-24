@@ -11,7 +11,8 @@ namespace StorySoundSettings
 	/** 사람이 말하는 동안의 음악 크기 */
 	constexpr float MusicVolumeUnderVoice = 0.20f;
 	constexpr float WindVolume = 0.85f;
-	constexpr float FireVolume = 0.60f;
+	constexpr float TorchVolume = 0.60f;
+	constexpr float HouseFireVolume = 0.75f;
 	constexpr float VoiceVolume = 1.35f;
 	constexpr float OpeningFadeSeconds = 6.0f;
 }
@@ -21,11 +22,12 @@ bool UStorySoundSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
 }
 
-void UStorySoundSubsystem::StartPlace(const FString& MusicFile, const TArray<FVector>& FireLocations)
+void UStorySoundSubsystem::StartPlace(const FPlaceSounds& PlaceSounds)
 {
 	using namespace StorySoundSettings;
+	StopPlace(1.0f);
 
-	if (UStorySoundWave* Wind = UStorySoundWave::Load(this, TEXT("Places/Night_Wind.wav"), true))
+	if (UStorySoundWave* Wind = UStorySoundWave::Load(this, PlaceSounds.WindFile, true))
 	{
 		WindComponent = UGameplayStatics::CreateSound2D(GetWorld(), Wind);
 		if (WindComponent)
@@ -34,7 +36,8 @@ void UStorySoundSubsystem::StartPlace(const FString& MusicFile, const TArray<FVe
 		}
 	}
 
-	if (UStorySoundWave* Music = UStorySoundWave::Load(this, MusicFile, true))
+	UStorySoundWave* Music = PlaceSounds.MusicFile.IsEmpty() ? nullptr : UStorySoundWave::Load(this, PlaceSounds.MusicFile, true);
+	if (Music)
 	{
 		MusicComponent = UGameplayStatics::CreateSound2D(GetWorld(), Music);
 		if (MusicComponent)
@@ -43,17 +46,44 @@ void UStorySoundSubsystem::StartPlace(const FString& MusicFile, const TArray<FVe
 		}
 	}
 
-	USoundAttenuation* FireAttenuation = MakeAttenuation(90.0f, 850.0f);
-	for (const FVector& FireLocation : FireLocations)
+	AddFires(TEXT("Places/Torch_Fire.wav"), PlaceSounds.TorchLocations, TorchVolume, MakeAttenuation(90.0f, 850.0f));
+	AddFires(TEXT("Places/House_Fire.wav"), PlaceSounds.HouseFireLocations, HouseFireVolume, MakeAttenuation(260.0f, 1900.0f));
+}
+
+void UStorySoundSubsystem::StopPlace(float FadeSeconds)
+{
+	auto FadeAway = [FadeSeconds](UAudioComponent* Component)
 	{
-		UStorySoundWave* Fire = UStorySoundWave::Load(this, TEXT("Places/Torch_Fire.wav"), true);
+		if (Component)
+		{
+			Component->FadeOut(FadeSeconds, 0.0f);
+		}
+	};
+	FadeAway(MusicComponent);
+	FadeAway(WindComponent);
+	for (UAudioComponent* FireComponent : FireComponents)
+	{
+		FadeAway(FireComponent);
+	}
+	MusicComponent = nullptr;
+	WindComponent = nullptr;
+	FireComponents.Reset();
+	CutVoice();
+	bMusicLowered = false;
+}
+
+void UStorySoundSubsystem::AddFires(const FString& SoundFile, const TArray<FVector>& Locations, float Volume, USoundAttenuation* Attenuation)
+{
+	for (const FVector& FireLocation : Locations)
+	{
+		UStorySoundWave* Fire = UStorySoundWave::Load(this, SoundFile, true);
 		if (!Fire)
 		{
 			break;
 		}
 		// 자리마다 높낮이를 조금씩 달리해 같은 소리가 겹쳐 들리지 않게 한다.
 		const float Pitch = 0.88f + 0.05f * (FireComponents.Num() % 6);
-		if (UAudioComponent* FireComponent = UGameplayStatics::SpawnSoundAtLocation(GetWorld(), Fire, FireLocation, FRotator::ZeroRotator, FireVolume, Pitch, 0.0f, FireAttenuation))
+		if (UAudioComponent* FireComponent = UGameplayStatics::SpawnSoundAtLocation(GetWorld(), Fire, FireLocation, FRotator::ZeroRotator, Volume, Pitch, 0.0f, Attenuation))
 		{
 			FireComponents.Add(FireComponent);
 		}
@@ -75,8 +105,49 @@ bool UStorySoundSubsystem::PlayVoiceLine(const FString& VoiceName, const FVector
 		VoiceAttenuation = MakeAttenuation(320.0f, 1200.0f);
 	}
 	VoiceComponent = UGameplayStatics::SpawnSoundAtLocation(GetWorld(), Voice, MouthLocation, FRotator::ZeroRotator, StorySoundSettings::VoiceVolume, 1.0f, 0.0f, VoiceAttenuation);
+	VoiceWave = Voice;
+	CurrentVoiceName = VoiceName;
+	VoiceStartSeconds = GetWorld()->GetTimeSeconds();
 	SetMusicLowered(true);
 	return true;
+}
+
+void UStorySoundSubsystem::PlayEffect(const FString& EffectName, float Volume, const FVector* Location)
+{
+	UStorySoundWave* Effect = UStorySoundWave::Load(this, FString::Printf(TEXT("Effects/%s.wav"), *EffectName), false);
+	if (!Effect)
+	{
+		return;
+	}
+
+	UAudioComponent* Component = nullptr;
+	if (Location)
+	{
+		if (!EffectAttenuation)
+		{
+			EffectAttenuation = MakeAttenuation(250.0f, 1400.0f);
+		}
+		Component = UGameplayStatics::SpawnSoundAtLocation(GetWorld(), Effect, *Location, FRotator::ZeroRotator, Volume, 1.0f, 0.0f, EffectAttenuation);
+	}
+	else
+	{
+		Component = UGameplayStatics::SpawnSound2D(GetWorld(), Effect, Volume);
+	}
+	if (Component)
+	{
+		// 이 소리들은 파일이 끝나도 고요를 계속 내보내므로 길이에 맞춰 멈춘다.
+		Component->StopDelayed(Effect->GetFileSeconds() + 0.1f);
+	}
+}
+
+bool UStorySoundSubsystem::IsSpeaking(const FString& SpeakerId) const
+{
+	return VoiceWave && CurrentVoiceName.StartsWith(SpeakerId + TEXT("_"));
+}
+
+float UStorySoundSubsystem::GetVoiceLoudness(const FString& SpeakerId) const
+{
+	return IsSpeaking(SpeakerId) ? VoiceWave->GetLoudnessAt(GetWorld()->GetTimeSeconds() - VoiceStartSeconds) : 0.0f;
 }
 
 void UStorySoundSubsystem::StopVoice()
@@ -92,6 +163,8 @@ void UStorySoundSubsystem::CutVoice()
 		VoiceComponent->FadeOut(0.12f, 0.0f);
 		VoiceComponent = nullptr;
 	}
+	VoiceWave = nullptr;
+	CurrentVoiceName.Reset();
 }
 
 void UStorySoundSubsystem::SetMusicLowered(bool bNewLowered)

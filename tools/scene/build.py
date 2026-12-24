@@ -226,3 +226,6 @@ def pile(kind,p): # 짐
     if kind=='sacks':
         for i,(x,y,z) in enumerate(((0,0,21),(4,46,21),(-3,92,21),(2,24,58),(1,70,58))): R=Ry(90)@Rx(rng.normal()*4);R=Rz(rng.normal()*5)@R;S.put('sack',p+A(x,y,z),R);S.put('sackrope',p+A(x,y,z),R)
         S.solid(p+A(0,46,40),(96,140,80))
+import os
+FIRE=bool(os.environ.get('FIRE'))
+if FIRE: exec(open('burn.py').read())

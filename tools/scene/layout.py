@@ -8,6 +8,7 @@ ground(-420,5250,-262,262,34,0,'g0');ground(-1500,7600,-2300,-262,150,1,'g1',2);
 ground(7600,12500,-2300,-262,200,1,'g3',2);ground(7600,12500,262,2300,200,1,'g3',2)
 S.solid(A(5000,0,-51),(16000,6000,100))
 # ---------- 오른쪽
+if FIRE: BURN.update(h1=('fall',1.),h3=('fall',1.),bh1=('roof',1.25),bh2=('roof',1.1),bh4=('roof',1.4),bh5=('roof',1.2),h2=('roof',.8))
 fence((-380,250,0),(520,250,0),205,'tile','r0',1);gate((640,250,0),0,190,215,'tile','r0g',0,lamp=True)
 fence((760,250,0),(1890,250,0),200,'tile','r1',2);house((760,1050,0),0,900,210,235,'tile','bh1',5,lit=(1,));tree((1330,430,0),720,4)
 house((2260,452,0),0,640,165,205,'thatch','h1',4,lit=(0,),door=2,seed=11)
@@ -94,21 +95,26 @@ beam(w,A(1700,236,214),A(1700,188,246),5,5,1);beam(w,A(1700,226,0),A(1700,232,25
 # ---------- 큰길로 나가는 문, 멀어지는 행렬의 횃불
 gate((5250,0,0),-90,330,275,'tile','main',96,lamp=False)
 for s in(-1,1): fence((5250,s*212,0),(5250,s*262,0),215,'tile','m%d'%s,30+s,solid=False);S.solid(A(5250,s*225,150),(40,60,300));torch(A(5205,s*192,178),A(-1,0,0))
-for x,y in((7400,-60),(7560,70),(7900,-40),(8150,50),(8600,-20),(8900,30)): S.put('flameS',A(x,y,215),R3(),1.3);beam(S.chunk('wood','walkers'),A(x,y,95),A(x,y,216),4,4,1)
-S.light(A(7480,0,240),(1,.46,.16),50,2200,.3,0,30);S.light(A(8500,0,240),(1,.46,.16),50,2200,.3,0,30)
+for x,y in() if FIRE else ((7400,-60),(7560,70),(7900,-40),(8150,50),(8600,-20),(8900,30)): S.put('flameS',A(x,y,215),R3(),1.3);beam(S.chunk('wood','walkers'),A(x,y,95),A(x,y,216),4,4,1)
+if not FIRE: S.light(A(7480,0,240),(1,.46,.16),50,2200,.3,0,30);S.light(A(8500,0,240),(1,.46,.16),50,2200,.3,0,30)
 for i,(x,y,yw,L,D,h) in enumerate(((6150,-760,180,820,210,240),(6300,820,0,900,220,245),(7300,-800,180,760,200,235),(7600,860,0,900,210,240),(10400,-300,90,1900,420,520))): house((x,y,0),yw,L,D,h,'tile','far%d'%i,5,lit=(1,) if i<2 else ())
 S.mark('Player',(60,0,0),0)
+for x in(1545,615): S.solid(A(x,-1010,110),(460,40,260),0)      # 할머니 집 옆으로 돌아 골목 뒤로 빠져나가지 못하게 막는다
 from people import walker
-import pickle as _p,ast,re
+import pickle as _p,ast,re,os
 def npc_surfaces():
     for n,t,c,r,b in re.findall(r"T\('(\w+)','(\w+)',(\([^)]*\))(?:,([\d.]+))?(?:,([\d.]+))?\)",open('dress.py').read()):
         S.surface('n_'+n,t,ast.literal_eval(c),float(r or 1),0,0,.6 if t=='hemp' else 1.,metal=.85 if n.startswith('armor') or n=='brass' else 0)
-npc_surfaces();S.surface('n_eye','eye')
-for n,p,y,k in(('JiChaemun',(830,55,0),180,'general'),('OpenGateGrandmother',(1010,-160,0),65,'grandmother'),('GranaryKeeper',(2975,-300,0),80,'keeper'),('ChildLearningLetters',(1640,140,0),-100,'child')):
+if os.environ.get('PEOPLE'): npc_surfaces();S.surface('n_eye','eye')
+CAST=(('OpenGateGrandmother',(1010,-160,0),65,'grandmother'),('ChildLearningLetters',(958,-128,0),40,'child')) if FIRE else (('JiChaemun',(830,55,0),180,'general'),('OpenGateGrandmother',(1010,-160,0),65,'grandmother'),('GranaryKeeper',(2975,-300,0),80,'keeper'),('ChildLearningLetters',(1640,140,0),-100,'child'))
+PEOPLE=bool(os.environ.get('PEOPLE'))                       # 미리보기에서만 사람을 장소에 함께 세운다. 게임은 People 폴더의 파일을 쓴다.
+for n,p,y,k in CAST:
     S.mark(n,p,y);F=Frame(p,y)
+    if not PEOPLE: continue
     for q,V,N,U,f in _p.load(open(f'npc_{k}.pkl','rb')):
         sf='n_'+q
         if q.startswith('skin_') and sf not in S.surf: S.surface(sf,q,(1,1,1),skin=1)
         S.chunk(sf,'npc_'+n).add(V@F.R.T+F.o,N@F.R.T,U,f)
-walker(S)
-for i in range(15): x=7350+i*110+rng.normal()*20;S.put('walker',A(x,rng.normal()*62,0),Rz(rng.normal()*8),rng.uniform(.94,1.04))
+if not FIRE: walker(S)
+for i in range(0 if FIRE else 15): x=7350+i*110+rng.normal()*20;S.put('walker',A(x,rng.normal()*62,0),Rz(rng.normal()*8),rng.uniform(.94,1.04))
+if FIRE: exec(open('fire_layout.py').read())

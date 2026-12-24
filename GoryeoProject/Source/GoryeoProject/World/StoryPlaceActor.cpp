@@ -9,6 +9,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
@@ -17,19 +18,12 @@
 #include "GameFramework/PlayerController.h"
 #include "GoryeoProject.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "MeshDescription.h"
 #include "Misc/Paths.h"
 #include "Sound/StorySoundSubsystem.h"
-#include "StaticMeshAttributes.h"
 #include "World/PlaceMaterials.h"
+#include "World/PlaceMeshes.h"
+#include "World/StoryPersonActor.h"
 #include "World/StoryPlaceData.h"
-
-namespace StoryPlaceSettings
-{
-	constexpr int32 SnowflakeCount = 700;
-	/** 눈이 내리는 범위 (cm). 플레이어를 따라다닌다. */
-	const FVector SnowArea(1700.0, 1700.0, 800.0);
-}
 
 AStoryPlaceActor::AStoryPlaceActor()
 {
@@ -48,15 +42,9 @@ bool AStoryPlaceActor::BuildPlace(const FString& SceneFileName)
 		return false;
 	}
 
-	UMaterialInstanceDynamic* SnowMaterial = nullptr;
 	for (const FPlaceSurface& Surface : Data.Surfaces)
 	{
-		UMaterialInstanceDynamic* Material = PlaceMaterials::Create(this, Surface);
-		SurfaceMaterials.Add(Material);
-		if (Surface.Name == TEXT("snow"))
-		{
-			SnowMaterial = Material;
-		}
+		SurfaceMaterials.Add(PlaceMaterials::Create(this, Surface));
 	}
 
 	for (const FPlaceMark& Mark : Data.Marks)
@@ -65,16 +53,22 @@ bool AStoryPlaceActor::BuildPlace(const FString& SceneFileName)
 		Marks.Add(Mark.Name, LocalTransform * GetActorTransform());
 	}
 
+	for (const FPlaceSmokeZone& Zone : Data.SmokeZones)
+	{
+		SmokeZones.Emplace(GetActorTransform().TransformPosition(Zone.Location), Zone.Radius);
+	}
+
 	RemoveTemplateSky();
 	AddMeshes(Data);
+	AddPeople(Data);
 	AddSolidBoxes(Data);
 	AddLamps(Data);
-	AddNightAir();
-	AddFallingSnow(SnowMaterial);
+	AddSprites(Data);
+	AddAir(Data);
 	StartSounds(Data);
 
-	UE_LOG(LogGoryeoProject, Log, TEXT("Built place %s: %d meshes, %d lights, %.1f seconds"),
-		*SceneFileName, Data.Meshes.Num(), Data.Lights.Num(), FPlatformTime::Seconds() - StartSeconds);
+	UE_LOG(LogGoryeoProject, Log, TEXT("Built place %s: %d meshes, %d lights, %d sprites, %.1f seconds"),
+		*SceneFileName, Data.Meshes.Num(), Data.Lights.Num(), Data.Sprites.Num(), FPlatformTime::Seconds() - StartSeconds);
 	return true;
 }
 
@@ -88,76 +82,62 @@ bool AStoryPlaceActor::FindMark(const FString& MarkName, FTransform& OutTransfor
 	return false;
 }
 
-UStaticMesh* AStoryPlaceActor::BuildMesh(const FPlaceMesh& Source, UMaterialInstanceDynamic* Material)
+void AStoryPlaceActor::AddToGroup(const TArray<int32>& GroupNumbers, int32 Index, USceneComponent* Component)
 {
-	const int32 VertexCount = Source.Positions.Num();
-	const int32 TriangleCount = Source.Indices.Num() / 3;
-	if (VertexCount == 0 || TriangleCount == 0 || Source.Normals.Num() != VertexCount
-		|| Source.Tangents.Num() != VertexCount || Source.UVs.Num() != VertexCount)
+	if (GroupNumbers.IsValidIndex(Index) && GroupNumbers[Index] != 0)
 	{
-		return nullptr;
+		Groups.FindOrAdd(GroupNumbers[Index]).Add(Component);
 	}
+}
 
-	FMeshDescription Description;
-	FStaticMeshAttributes Attributes(Description);
-	Attributes.Register();
-	Description.ReserveNewVertices(VertexCount);
-	Description.ReserveNewVertexInstances(VertexCount);
-	Description.ReserveNewTriangles(TriangleCount);
-
-	const FName SlotName(TEXT("Surface"));
-	const FPolygonGroupID GroupId = Description.CreatePolygonGroup();
-	Attributes.GetPolygonGroupMaterialSlotNames().Set(GroupId, SlotName);
-
-	TVertexAttributesRef<FVector3f> Positions = Attributes.GetVertexPositions();
-	TVertexInstanceAttributesRef<FVector3f> Normals = Attributes.GetVertexInstanceNormals();
-	TVertexInstanceAttributesRef<FVector3f> Tangents = Attributes.GetVertexInstanceTangents();
-	TVertexInstanceAttributesRef<float> BinormalSigns = Attributes.GetVertexInstanceBinormalSigns();
-	TVertexInstanceAttributesRef<FVector2f> UVs = Attributes.GetVertexInstanceUVs();
-
-	TArray<FVertexInstanceID> InstanceIds;
-	InstanceIds.Reserve(VertexCount);
-	for (int32 Index = 0; Index < VertexCount; ++Index)
+void AStoryPlaceActor::SetGroupActive(int32 Group, bool bNewActive)
+{
+	const TArray<TWeakObjectPtr<USceneComponent>>* Members = Groups.Find(Group);
+	if (!Members)
 	{
-		const FVertexID VertexId = Description.CreateVertex();
-		Positions.Set(VertexId, Source.Positions[Index]);
-
-		const FVertexInstanceID InstanceId = Description.CreateVertexInstance(VertexId);
-		const FVector4f& Tangent = Source.Tangents[Index];
-		Normals.Set(InstanceId, Source.Normals[Index]);
-		Tangents.Set(InstanceId, FVector3f(Tangent.X, Tangent.Y, Tangent.Z));
-		BinormalSigns.Set(InstanceId, Tangent.W);
-		UVs.Set(InstanceId, 0, Source.UVs[Index]);
-		InstanceIds.Add(InstanceId);
+		return;
 	}
-
-	for (int32 Triangle = 0; Triangle < TriangleCount; ++Triangle)
+	for (const TWeakObjectPtr<USceneComponent>& Member : *Members)
 	{
-		TArray<FVertexInstanceID, TInlineAllocator<3>> Corners;
-		for (int32 Corner = 0; Corner < 3; ++Corner)
+		if (UBoxComponent* SolidBox = Cast<UBoxComponent>(Member.Get()))
 		{
-			const int32 VertexIndex = static_cast<int32>(Source.Indices[Triangle * 3 + Corner]);
-			if (!InstanceIds.IsValidIndex(VertexIndex))
-			{
-				return nullptr;
-			}
-			Corners.Add(InstanceIds[VertexIndex]);
+			SolidBox->SetCollisionEnabled(bNewActive ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 		}
-		Description.CreateTriangle(GroupId, Corners);
+		else if (USceneComponent* Component = Member.Get())
+		{
+			Component->SetVisibility(bNewActive);
+		}
 	}
+}
 
-	UStaticMesh* Mesh = NewObject<UStaticMesh>(this, NAME_None, RF_Transient);
-	FStaticMaterial Slot;
-	Slot.MaterialInterface = Material;
-	Slot.MaterialSlotName = SlotName;
-	Mesh->GetStaticMaterials().Add(Slot);
+UStaticMeshComponent* AStoryPlaceActor::FindProp(const FString& PropName) const
+{
+	const TWeakObjectPtr<UStaticMeshComponent>* FoundProp = Props.Find(PropName);
+	return FoundProp ? FoundProp->Get() : nullptr;
+}
 
-	UStaticMesh::FBuildMeshDescriptionsParams Params;
-	Params.bFastBuild = true;
-	Params.bCommitMeshDescription = false;
-	Params.bMarkPackageDirty = false;
-	const TArray<const FMeshDescription*> Descriptions = { &Description };
-	return Mesh->BuildFromMeshDescriptions(Descriptions, Params) ? Mesh : nullptr;
+AStoryPersonActor* AStoryPlaceActor::FindPerson(const FString& PersonId) const
+{
+	for (AStoryPersonActor* Person : People)
+	{
+		if (IsValid(Person) && Person->GetPersonId() == PersonId)
+		{
+			return Person;
+		}
+	}
+	return nullptr;
+}
+
+float AStoryPlaceActor::GetSmokeDensity(const FVector& WorldLocation) const
+{
+	float Density = 0.0f;
+	for (const FVector4& Zone : SmokeZones)
+	{
+		const double Distance = FVector::Dist2D(WorldLocation, FVector(Zone));
+		// 가운데에서 가장자리 쪽 40%까지는 고르게 짙고, 그 밖에서 옅어진다.
+		Density = FMath::Max(Density, static_cast<float>(FMath::Clamp((Zone.W - Distance) / (Zone.W * 0.4), 0.0, 1.0)));
+	}
+	return Density;
 }
 
 void AStoryPlaceActor::AddMeshes(const FStoryPlaceData& Data)
@@ -165,10 +145,27 @@ void AStoryPlaceActor::AddMeshes(const FStoryPlaceData& Data)
 	for (const FPlaceMesh& Source : Data.Meshes)
 	{
 		UMaterialInstanceDynamic* Material = SurfaceMaterials.IsValidIndex(Source.SurfaceIndex) ? SurfaceMaterials[Source.SurfaceIndex].Get() : nullptr;
-		UStaticMesh* Mesh = BuildMesh(Source, Material);
+		UStaticMesh* Mesh = PlaceMeshes::Build(this, Source, Material);
 		if (!Mesh)
 		{
 			UE_LOG(LogGoryeoProject, Warning, TEXT("만들 수 없는 모양입니다: %s"), *Source.Name);
+			continue;
+		}
+
+		// 이름이 prop_으로 시작하는 것은 게임에서 옮길 수 있게 하나씩 따로 만든다.
+		FString PropName = Source.Name;
+		if (PropName.RemoveFromStart(TEXT("prop_")) && Source.Instances.Num() == 1)
+		{
+			UStaticMeshComponent* PropComponent = NewObject<UStaticMeshComponent>(this);
+			PropComponent->SetMobility(EComponentMobility::Movable);
+			PropComponent->SetupAttachment(RootComponent);
+			PropComponent->SetStaticMesh(Mesh);
+			PropComponent->SetRelativeTransform(Source.Instances[0]);
+			PropComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			PropComponent->SetCastShadow(Source.bCastShadow);
+			PropComponent->RegisterComponent();
+			AddInstanceComponent(PropComponent);
+			Props.Add(PropName, PropComponent);
 			continue;
 		}
 
@@ -190,10 +187,50 @@ void AStoryPlaceActor::AddMeshes(const FStoryPlaceData& Data)
 	}
 }
 
+void AStoryPlaceActor::AddPeople(const FStoryPlaceData& Data)
+{
+	// 자리의 이름과 같은 이름의 사람 파일이 있으면 그 자리에 세운다.
+	for (const FPlaceMark& Mark : Data.Marks)
+	{
+		if (!AStoryPersonActor::HasPerson(Mark.Name))
+		{
+			continue;
+		}
+
+		FActorSpawnParameters SpawnParameters;
+		SpawnParameters.Owner = this;
+		SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FTransform PersonTransform = Marks.FindChecked(Mark.Name);
+		AStoryPersonActor* Person = GetWorld()->SpawnActor<AStoryPersonActor>(PersonTransform.GetLocation(), PersonTransform.Rotator(), SpawnParameters);
+		if (Person && Person->BuildPerson(Mark.Name))
+		{
+			People.Add(Person);
+		}
+		else if (Person)
+		{
+			Person->Destroy();
+		}
+	}
+}
+
+void AStoryPlaceActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	for (AStoryPersonActor* Person : People)
+	{
+		if (IsValid(Person))
+		{
+			Person->Destroy();
+		}
+	}
+	People.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+
 void AStoryPlaceActor::AddSolidBoxes(const FStoryPlaceData& Data)
 {
-	for (const FTransform& SolidBox : Data.SolidBoxes)
+	for (int32 Index = 0; Index < Data.SolidBoxes.Num(); ++Index)
 	{
+		const FTransform& SolidBox = Data.SolidBoxes[Index];
 		UBoxComponent* Component = NewObject<UBoxComponent>(this);
 		Component->SetMobility(EComponentMobility::Static);
 		Component->SetupAttachment(RootComponent);
@@ -202,13 +239,15 @@ void AStoryPlaceActor::AddSolidBoxes(const FStoryPlaceData& Data)
 		Component->SetCollisionProfileName(TEXT("BlockAll"));
 		Component->RegisterComponent();
 		AddInstanceComponent(Component);
+		AddToGroup(Data.SolidGroups, Index, Component);
 	}
 }
 
 void AStoryPlaceActor::AddLamps(const FStoryPlaceData& Data)
 {
-	for (const FPlaceLight& Lamp : Data.Lights)
+	for (int32 Index = 0; Index < Data.Lights.Num(); ++Index)
 	{
+		const FPlaceLight& Lamp = Data.Lights[Index];
 		UPointLightComponent* Component = NewObject<UPointLightComponent>(this);
 		Component->SetMobility(EComponentMobility::Movable);
 		Component->SetupAttachment(RootComponent);
@@ -219,9 +258,12 @@ void AStoryPlaceActor::AddLamps(const FStoryPlaceData& Data)
 		Component->AttenuationRadius = Lamp.Radius;
 		Component->SourceRadius = Lamp.SourceRadius;
 		Component->CastShadows = Lamp.bCastShadow;
-		Component->VolumetricScatteringIntensity = 1.4f;
+		// 불타는 골목의 빛은 훨씬 밝고 연기가 짙어, 그대로 두면 앞이 하얗게 뜬다.
+		Component->VolumetricScatteringIntensity = Data.Ambience == EPlaceAmbience::Burning ? 0.3f : 1.4f;
 		Component->RegisterComponent();
 		AddInstanceComponent(Component);
+
+		AddToGroup(Data.LightGroups, Index, Component);
 
 		if (Lamp.Flicker > 0.0f)
 		{
@@ -231,8 +273,55 @@ void AStoryPlaceActor::AddLamps(const FStoryPlaceData& Data)
 	}
 }
 
-void AStoryPlaceActor::AddNightAir()
+void AStoryPlaceActor::AddSprites(const FStoryPlaceData& Data)
 {
+	if (Data.Sprites.IsEmpty())
+	{
+		return;
+	}
+
+	// 앞(+X)을 바라보는 네모판. 아래쪽 가운데가 원점이고 가로세로가 1cm다.
+	FPlaceMesh Board;
+	Board.Positions = { FVector3f(0.0f, -0.5f, 0.0f), FVector3f(0.0f, 0.5f, 0.0f), FVector3f(0.0f, 0.5f, 1.0f), FVector3f(0.0f, -0.5f, 1.0f) };
+	Board.Normals.Init(FVector3f(1.0f, 0.0f, 0.0f), 4);
+	Board.Tangents.Init(FVector4f(0.0f, 1.0f, 0.0f, 1.0f), 4);
+	Board.UVs = { FVector2f(0.0f, 1.0f), FVector2f(1.0f, 1.0f), FVector2f(1.0f, 0.0f), FVector2f(0.0f, 0.0f) };
+	Board.Indices = { 0, 1, 2, 0, 2, 3 };
+	UStaticMesh* BoardMesh = PlaceMeshes::Build(this, Board, nullptr);
+	if (!BoardMesh)
+	{
+		return;
+	}
+
+	for (int32 Index = 0; Index < Data.Sprites.Num(); ++Index)
+	{
+		const FPlaceSprite& Sprite = Data.Sprites[Index];
+		UMaterialInstanceDynamic* Material = PlaceMaterials::CreateSprite(this, Sprite);
+		if (!Material)
+		{
+			return;
+		}
+
+		UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(this);
+		Component->SetMobility(EComponentMobility::Movable);
+		Component->SetupAttachment(RootComponent);
+		Component->SetStaticMesh(BoardMesh);
+		Component->SetMaterial(0, Material);
+		Component->SetRelativeLocation(Sprite.Location);
+		Component->SetRelativeScale3D(FVector(1.0, Sprite.Width, Sprite.Height));
+		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Component->SetCastShadow(false);
+		Component->RegisterComponent();
+		AddInstanceComponent(Component);
+		SpriteComponents.Add(Component);
+		AddToGroup(Data.SpriteGroups, Index, Component);
+	}
+}
+
+void AStoryPlaceActor::AddAir(const FStoryPlaceData& Data)
+{
+	const bool bBurning = Data.Ambience == EPlaceAmbience::Burning;
+
 	// 달빛 하나와, 눈에 되비친 하늘빛을 흉내 낸 그림자 없는 빛 둘
 	struct FSkyLamp
 	{
@@ -241,6 +330,7 @@ void AStoryPlaceActor::AddNightAir()
 		float Lux;
 		bool bCastShadow;
 	};
+	const float SkyBrightness = bBurning ? 0.35f : 1.0f;
 	const FSkyLamp SkyLamps[] =
 	{
 		{ FVector(0.35, -0.62, -0.70), FLinearColor(0.60f, 0.74f, 1.0f), 0.16f, true },
@@ -253,7 +343,7 @@ void AStoryPlaceActor::AddNightAir()
 		Component->SetMobility(EComponentMobility::Movable);
 		Component->SetupAttachment(RootComponent);
 		Component->SetRelativeRotation(SkyLamp.Direction.Rotation());
-		Component->Intensity = SkyLamp.Lux;
+		Component->Intensity = SkyLamp.Lux * SkyBrightness;
 		Component->LightColor = SkyLamp.Color.ToFColor(true);
 		Component->CastShadows = SkyLamp.bCastShadow;
 		Component->bAtmosphereSunLight = false;
@@ -267,9 +357,10 @@ void AStoryPlaceActor::AddNightAir()
 	Fog->SetupAttachment(RootComponent);
 	Fog->RegisterComponent();
 	AddInstanceComponent(Fog);
-	Fog->SetFogDensity(0.045f);
-	Fog->SetFogHeightFalloff(0.02f);
-	Fog->SetFogInscatteringColor(FLinearColor(0.0085f, 0.0125f, 0.022f));
+	// 불타는 골목에서는 낮게 깔린 연기가 불빛을 받아 지평선이 붉고, 머리 위는 검다.
+	Fog->SetFogDensity(bBurning ? 0.13f : 0.045f);
+	Fog->SetFogHeightFalloff(bBurning ? 0.9f : 0.02f);
+	Fog->SetFogInscatteringColor(bBurning ? FLinearColor(0.040f, 0.0150f, 0.0075f) : FLinearColor(0.0085f, 0.0125f, 0.022f));
 	Fog->SetVolumetricFog(true);
 	Fog->SetVolumetricFogExtinctionScale(1.0f);
 	Fog->SetVolumetricFogDistance(5000.0f);
@@ -281,11 +372,11 @@ void AStoryPlaceActor::AddNightAir()
 	FPostProcessSettings& Settings = PostProcess->Settings;
 	// 어둠에 눈이 익되, 밤이 낮처럼 밝아지지는 않게 한다.
 	Settings.bOverride_AutoExposureMinBrightness = true;
-	Settings.AutoExposureMinBrightness = -2.4f;
+	Settings.AutoExposureMinBrightness = bBurning ? -1.6f : -2.4f;
 	Settings.bOverride_AutoExposureMaxBrightness = true;
 	Settings.AutoExposureMaxBrightness = 0.6f;
 	Settings.bOverride_AutoExposureBias = true;
-	Settings.AutoExposureBias = -1.1f;
+	Settings.AutoExposureBias = bBurning ? -0.2f : -1.1f;
 	Settings.bOverride_BloomIntensity = true;
 	Settings.BloomIntensity = 0.7f;
 	Settings.bOverride_VignetteIntensity = true;
@@ -294,35 +385,62 @@ void AStoryPlaceActor::AddNightAir()
 	Settings.FilmGrainIntensity = 0.12f;
 	PostProcess->RegisterComponent();
 	AddInstanceComponent(PostProcess);
+
+	if (!bBurning)
+	{
+		FDrift Snow;
+		AddDrift(MoveTemp(Snow), 700, FVector2f(70.0f, 125.0f), FVector2f(0.006f, 0.014f), FindSurfaceMaterial(Data, TEXT("snow")));
+		return;
+	}
+
+	// 불티는 뜨거운 바람을 타고 오르고, 재는 천천히 내려앉는다.
+	FDrift Embers;
+	Embers.Area = FVector(2400.0, 2000.0, 1000.0);
+	Embers.Wind = FVector2D(62.0, -26.0);
+	Embers.SwayDistance = 38.0;
+	AddDrift(MoveTemp(Embers), 260, FVector2f(-190.0f, -70.0f), FVector2f(0.004f, 0.010f), FindSurfaceMaterial(Data, TEXT("blaze")));
+
+	FDrift Ash;
+	Ash.Wind = FVector2D(40.0, -18.0);
+	Ash.SwayDistance = 30.0;
+	AddDrift(MoveTemp(Ash), 320, FVector2f(22.0f, 55.0f), FVector2f(0.005f, 0.013f), FindSurfaceMaterial(Data, TEXT("snow")));
 }
 
-void AStoryPlaceActor::AddFallingSnow(UMaterialInstanceDynamic* SnowMaterial)
+UMaterialInstanceDynamic* AStoryPlaceActor::FindSurfaceMaterial(const FStoryPlaceData& Data, const TCHAR* SurfaceName) const
+{
+	const int32 SurfaceIndex = Data.Surfaces.IndexOfByPredicate([SurfaceName](const FPlaceSurface& Surface) { return Surface.Name == SurfaceName; });
+	return SurfaceMaterials.IsValidIndex(SurfaceIndex) ? SurfaceMaterials[SurfaceIndex].Get() : nullptr;
+}
+
+void AStoryPlaceActor::AddDrift(FDrift&& Drift, int32 PieceCount, const FVector2f& FallSpeed, const FVector2f& PieceScale, UMaterialInstanceDynamic* Material)
 {
 	UStaticMesh* FlakeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	if (!FlakeMesh || !SnowMaterial)
+	if (!FlakeMesh || !Material)
 	{
 		return;
 	}
 
-	FRandomStream Random(1010);
-	SnowTransforms.Reserve(StoryPlaceSettings::SnowflakeCount);
-	for (int32 Index = 0; Index < StoryPlaceSettings::SnowflakeCount; ++Index)
+	FRandomStream Random(1010 + Drifts.Num());
+	Drift.Transforms.Reserve(PieceCount);
+	for (int32 Index = 0; Index < PieceCount; ++Index)
 	{
-		SnowSeeds.Emplace(Random.FRand(), Random.FRand(), Random.FRand(), Random.FRandRange(70.0f, 125.0f));
+		Drift.Seeds.Emplace(Random.FRand(), Random.FRand(), Random.FRand(), Random.FRandRange(FallSpeed.X, FallSpeed.Y));
 		const FRotator Rotation(Random.FRandRange(0.0f, 360.0f), Random.FRandRange(0.0f, 360.0f), 0.0f);
-		SnowTransforms.Emplace(Rotation, FVector::ZeroVector, FVector(Random.FRandRange(0.006f, 0.014f)));
+		Drift.Transforms.Emplace(Rotation, FVector::ZeroVector, FVector(Random.FRandRange(PieceScale.X, PieceScale.Y)));
 	}
 
-	SnowComponent = NewObject<UInstancedStaticMeshComponent>(this);
-	SnowComponent->SetMobility(EComponentMobility::Movable);
-	SnowComponent->SetupAttachment(RootComponent);
-	SnowComponent->SetStaticMesh(FlakeMesh);
-	SnowComponent->SetMaterial(0, SnowMaterial);
-	SnowComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	SnowComponent->SetCastShadow(false);
-	SnowComponent->AddInstances(SnowTransforms, false);
-	SnowComponent->RegisterComponent();
-	AddInstanceComponent(SnowComponent);
+	UInstancedStaticMeshComponent* Component = NewObject<UInstancedStaticMeshComponent>(this);
+	Component->SetMobility(EComponentMobility::Movable);
+	Component->SetupAttachment(RootComponent);
+	Component->SetStaticMesh(FlakeMesh);
+	Component->SetMaterial(0, Material);
+	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Component->SetCastShadow(false);
+	Component->AddInstances(Drift.Transforms, false);
+	Component->RegisterComponent();
+	AddInstanceComponent(Component);
+	DriftComponents.Add(Component);
+	Drifts.Add(MoveTemp(Drift));
 }
 
 void AStoryPlaceActor::StartSounds(const FStoryPlaceData& Data)
@@ -335,15 +453,27 @@ void AStoryPlaceActor::StartSounds(const FStoryPlaceData& Data)
 
 	// 크게 흔들리는 불빛은 횃불과 화톳불이다. 종이 등은 소리가 나지 않는다.
 	constexpr float OpenFlameFlicker = 0.25f;
-	TArray<FVector> FireLocations;
+	/** 이보다 밝은 불은 집이 타는 큰불이다. */
+	constexpr float HouseFireCandela = 100.0f;
+	FPlaceSounds PlaceSounds;
 	for (const FPlaceLight& Lamp : Data.Lights)
 	{
 		if (Lamp.Flicker >= OpenFlameFlicker)
 		{
-			FireLocations.Add(GetActorTransform().TransformPosition(Lamp.Location));
+			TArray<FVector>& Locations = Lamp.Candela >= HouseFireCandela ? PlaceSounds.HouseFireLocations : PlaceSounds.TorchLocations;
+			Locations.Add(GetActorTransform().TransformPosition(Lamp.Location));
 		}
 	}
-	Sounds->StartPlace(TEXT("Places/GaegyeongNight_Music.wav"), FireLocations);
+	if (Data.Ambience == EPlaceAmbience::Burning)
+	{
+		PlaceSounds.WindFile = TEXT("Places/Burning_Wind.wav");
+	}
+	else
+	{
+		PlaceSounds.WindFile = TEXT("Places/Night_Wind.wav");
+		PlaceSounds.MusicFile = TEXT("Places/GaegyeongNight_Music.wav");
+	}
+	Sounds->StartPlace(PlaceSounds);
 }
 
 void AStoryPlaceActor::RemoveTemplateSky()
@@ -385,7 +515,8 @@ void AStoryPlaceActor::Tick(float DeltaTime)
 
 	const float Time = GetWorld()->GetTimeSeconds();
 	UpdateFlames(Time);
-	UpdateFallingSnow(Time);
+	UpdateDrifts(Time);
+	UpdateSprites();
 }
 
 void AStoryPlaceActor::UpdateFlames(float Time)
@@ -412,30 +543,54 @@ void AStoryPlaceActor::UpdateFlames(float Time)
 	}
 }
 
-void AStoryPlaceActor::UpdateFallingSnow(float Time)
+void AStoryPlaceActor::UpdateDrifts(float Time)
 {
 	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
-	if (!SnowComponent || !Controller || !Controller->PlayerCameraManager)
+	if (!Controller || !Controller->PlayerCameraManager)
 	{
 		return;
 	}
 
-	const FVector Area = StoryPlaceSettings::SnowArea;
-	const FVector Corner = GetActorTransform().InverseTransformPosition(Controller->PlayerCameraManager->GetCameraLocation()) - Area * 0.5;
+	const FVector ViewLocation = GetActorTransform().InverseTransformPosition(Controller->PlayerCameraManager->GetCameraLocation());
 	auto WrapInto = [](double Value, double Start, double Size)
 	{
 		return Start + (Value - Start) - FMath::FloorToDouble((Value - Start) / Size) * Size;
 	};
 
-	for (int32 Index = 0; Index < SnowTransforms.Num(); ++Index)
+	for (int32 DriftIndex = 0; DriftIndex < Drifts.Num(); ++DriftIndex)
 	{
-		const FVector4f& Seed = SnowSeeds[Index];
-		const double Sway = FMath::Sin(Time * 0.9f + Seed.X * 40.0f) * 22.0;
-		const FVector Drift(Seed.X * Area.X + Time * 34.0 + Sway, Seed.Y * Area.Y - Time * 21.0 + Sway * 0.6, Seed.Z * Area.Z - Time * Seed.W);
-		SnowTransforms[Index].SetLocation(FVector(
-			WrapInto(Drift.X, Corner.X, Area.X),
-			WrapInto(Drift.Y, Corner.Y, Area.Y),
-			WrapInto(Drift.Z, Corner.Z, Area.Z)));
+		FDrift& Drift = Drifts[DriftIndex];
+		const FVector Corner = ViewLocation - Drift.Area * 0.5;
+		for (int32 Index = 0; Index < Drift.Transforms.Num(); ++Index)
+		{
+			const FVector4f& Seed = Drift.Seeds[Index];
+			const double Sway = FMath::Sin(Time * 0.9f + Seed.X * 40.0f) * Drift.SwayDistance;
+			const FVector Place(
+				Seed.X * Drift.Area.X + Time * Drift.Wind.X + Sway,
+				Seed.Y * Drift.Area.Y + Time * Drift.Wind.Y + Sway * 0.6,
+				Seed.Z * Drift.Area.Z - Time * Seed.W);
+			Drift.Transforms[Index].SetLocation(FVector(
+				WrapInto(Place.X, Corner.X, Drift.Area.X),
+				WrapInto(Place.Y, Corner.Y, Drift.Area.Y),
+				WrapInto(Place.Z, Corner.Z, Drift.Area.Z)));
+		}
+		DriftComponents[DriftIndex]->BatchUpdateInstancesTransforms(0, Drift.Transforms, false, true, false);
 	}
-	SnowComponent->BatchUpdateInstancesTransforms(0, SnowTransforms, false, true, false);
+}
+
+void AStoryPlaceActor::UpdateSprites()
+{
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	if (!Controller || !Controller->PlayerCameraManager)
+	{
+		return;
+	}
+
+	// 불길과 연기는 선 채로 카메라 쪽을 돌아본다.
+	const FVector ViewLocation = Controller->PlayerCameraManager->GetCameraLocation();
+	for (UStaticMeshComponent* Sprite : SpriteComponents)
+	{
+		const FVector ToView = ViewLocation - Sprite->GetComponentLocation();
+		Sprite->SetWorldRotation(FRotator(0.0, FMath::RadiansToDegrees(FMath::Atan2(ToView.Y, ToView.X)), 0.0));
+	}
 }

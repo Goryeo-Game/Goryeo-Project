@@ -1,0 +1,241 @@
+﻿#include "World/StoryPersonActor.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "GoryeoProject.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/Paths.h"
+#include "Sound/StorySoundSubsystem.h"
+#include "World/PlaceMaterials.h"
+#include "World/PlaceMeshes.h"
+#include "World/StoryPlaceData.h"
+
+namespace StoryPersonSettings
+{
+	/** 이보다 멀면 움직이지 않는다. 그림자를 다시 그리는 일을 줄인다. (cm) */
+	constexpr float MotionDistance = 1500.0f;
+	/** 이보다 가까이 오면 플레이어를 바라본다. (cm) */
+	constexpr float NoticeDistance = 520.0f;
+	constexpr float MaxHeadYawDegrees = 34.0f;
+	constexpr float MaxEyeYawDegrees = 17.0f;
+	constexpr float MaxEyePitchDegrees = 9.0f;
+	constexpr float BlinkSeconds = 0.19f;
+	/** 입을 다 벌린 얼굴은 외치는 얼굴이라 말할 때에는 조금만 쓴다. */
+	constexpr float MaxMouth = 0.30f;
+
+	FString GetFilePath(const FString& PersonId)
+	{
+		return FPaths::ProjectDir() / TEXT("SceneData/People") / PersonId + TEXT(".scene");
+	}
+}
+
+AStoryPersonActor::AStoryPersonActor()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+bool AStoryPersonActor::HasPerson(const FString& PersonId)
+{
+	return FPaths::FileExists(StoryPersonSettings::GetFilePath(PersonId));
+}
+
+bool AStoryPersonActor::BuildPerson(const FString& NewPersonId)
+{
+	PersonId = NewPersonId;
+
+	FStoryPlaceData Data;
+	if (!Data.LoadFromFile(StoryPersonSettings::GetFilePath(PersonId)))
+	{
+		return false;
+	}
+	if (const FPlaceMark* Neck = Data.Marks.FindByPredicate([](const FPlaceMark& Mark) { return Mark.Name == TEXT("Neck"); }))
+	{
+		NeckLocation = Neck->Location;
+	}
+
+	for (const FPlaceSurface& Surface : Data.Surfaces)
+	{
+		Materials.Add(PlaceMaterials::CreateForPerson(this, Surface, GetActorTransform(), static_cast<float>(NeckLocation.Z)));
+	}
+
+	for (const FPlaceMesh& Source : Data.Meshes)
+	{
+		UMaterialInstanceDynamic* Material = Materials.IsValidIndex(Source.SurfaceIndex) ? Materials[Source.SurfaceIndex].Get() : nullptr;
+		UStaticMesh* Mesh = PlaceMeshes::Build(this, Source, Material);
+		if (!Mesh)
+		{
+			UE_LOG(LogGoryeoProject, Warning, TEXT("만들 수 없는 모양입니다: %s"), *Source.Name);
+			continue;
+		}
+
+		UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(this);
+		Component->SetMobility(EComponentMobility::Movable);
+		Component->SetupAttachment(RootComponent);
+		Component->SetStaticMesh(Mesh);
+		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Component->SetCastShadow(Source.bCastShadow);
+		Component->SetWorldPositionOffsetDisableDistance(static_cast<int32>(StoryPersonSettings::MotionDistance));
+		// 고개를 돌려도 화면 가장자리에서 사라지지 않게 한다.
+		Component->SetBoundsScale(1.15f);
+		Component->RegisterComponent();
+		AddInstanceComponent(Component);
+	}
+
+	Phase = static_cast<float>(GetTypeHash(PersonId) % 1000) * 0.1f;
+	NextBlinkSeconds = 1.0f + FMath::Fmod(Phase, 3.0f);
+	return true;
+}
+
+FVector AStoryPersonActor::GetMouthLocation() const
+{
+	return GetActorTransform().TransformPosition(NeckLocation + FVector(10.0, 0.0, 8.0));
+}
+
+bool AStoryPersonActor::WalkToward(const FVector& Target, float Speed, float DeltaTime)
+{
+	const FVector ToTarget = (Target - GetActorLocation()) * FVector(1.0, 1.0, 0.0);
+	const double Distance = ToTarget.Size();
+	constexpr double ArriveDistance = 12.0;
+	if (Distance < ArriveDistance)
+	{
+		return true;
+	}
+
+	const FRotator WantedRotation(0.0, ToTarget.Rotation().Yaw, 0.0);
+	const FRotator NewRotation = FMath::RInterpTo(GetActorRotation(), WantedRotation, DeltaTime, 6.0f);
+	const FVector NewLocation = GetActorLocation() + ToTarget / Distance * FMath::Min(static_cast<double>(Speed * DeltaTime), Distance);
+	SetActorLocationAndRotation(NewLocation, NewRotation);
+	for (UMaterialInstanceDynamic* Material : Materials)
+	{
+		if (Material)
+		{
+			PlaceMaterials::SetPersonFacing(*Material, GetActorTransform());
+		}
+	}
+
+	// 두 걸음에 약 120cm를 간다.
+	constexpr float StrideLength = 120.0f;
+	WalkPhase = FMath::Fmod(WalkPhase + Speed * DeltaTime / StrideLength * UE_TWO_PI, UE_TWO_PI);
+	bWalkedThisTick = true;
+	return false;
+}
+
+void AStoryPersonActor::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	WalkAmount = FMath::FInterpTo(WalkAmount, bWalkedThisTick ? 1.0f : 0.0f, DeltaTime, 7.0f);
+	bWalkedThisTick = false;
+
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	if (!Controller || !Controller->PlayerCameraManager)
+	{
+		return;
+	}
+	const FVector ViewLocation = Controller->PlayerCameraManager->GetCameraLocation();
+	if (FVector::DistSquared(ViewLocation, GetActorLocation()) > FMath::Square(StoryPersonSettings::MotionDistance))
+	{
+		return;
+	}
+
+	const UStorySoundSubsystem* Sounds = GetWorld()->GetSubsystem<UStorySoundSubsystem>();
+	const bool bSpeaking = Sounds && Sounds->IsSpeaking(PersonId);
+	const float Loudness = bSpeaking ? Sounds->GetVoiceLoudness(PersonId) : 0.0f;
+	const float WantedMouth = StoryPersonSettings::MaxMouth * FMath::Clamp(FMath::Sqrt(Loudness) * 2.3f - 0.12f, 0.0f, 1.0f);
+	Mouth = FMath::FInterpTo(Mouth, WantedMouth, DeltaTime, 17.0f);
+
+	UpdateBlink(DeltaTime);
+	UpdateGaze(DeltaTime, ViewLocation, bSpeaking);
+
+	const float Time = GetWorld()->GetTimeSeconds() + Phase;
+	PlaceMaterials::FPersonMotion Motion;
+	Motion.Blink = Blink;
+	Motion.Mouth = Mouth;
+	Motion.Breath = FMath::Sin(Time * 1.55f);
+	Motion.Sway = 1.1f * FMath::PerlinNoise1D(Time * 0.23f);
+	Motion.HeadYaw = FMath::DegreesToRadians(HeadYaw);
+	Motion.HeadPitch = FMath::DegreesToRadians(HeadPitch);
+	Motion.EyeYaw = FMath::DegreesToRadians(EyeYaw);
+	Motion.EyePitch = FMath::DegreesToRadians(EyePitch);
+	Motion.WalkPhase = WalkPhase;
+	Motion.WalkAmount = WalkAmount;
+	for (UMaterialInstanceDynamic* Material : Materials)
+	{
+		if (Material)
+		{
+			PlaceMaterials::SetPersonMotion(*Material, Motion);
+		}
+	}
+}
+
+void AStoryPersonActor::UpdateBlink(float DeltaTime)
+{
+	BlinkClock += DeltaTime;
+	const float BlinkTime = BlinkClock - NextBlinkSeconds;
+	if (BlinkTime < 0.0f)
+	{
+		Blink = 0.0f;
+		return;
+	}
+
+	// 감을 때는 빠르고 뜰 때는 조금 느리다.
+	const float Progress = BlinkTime / StoryPersonSettings::BlinkSeconds;
+	if (Progress < 1.0f)
+	{
+		constexpr float ClosedAt = 0.36f;
+		Blink = Progress < ClosedAt ? FMath::SmoothStep(0.0f, ClosedAt, Progress) : 1.0f - FMath::SmoothStep(ClosedAt, 1.0f, Progress);
+		return;
+	}
+
+	Blink = 0.0f;
+	BlinkClock = 0.0f;
+	// 가끔 두 번 잇달아 깜빡인다.
+	NextBlinkSeconds = FMath::FRand() < 0.14f ? 0.10f : FMath::FRandRange(2.0f, 5.6f);
+}
+
+void AStoryPersonActor::UpdateGaze(float DeltaTime, const FVector& ViewLocation, bool bSpeaking)
+{
+	using namespace StoryPersonSettings;
+
+	const FVector ToView = GetActorTransform().InverseTransformPosition(ViewLocation) - (NeckLocation + FVector(8.0, 0.0, 12.0));
+	const float ViewYaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(ToView.Y, ToView.X)));
+	const float ViewPitch = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(ToView.Z, ToView.Size2D())));
+
+	// 등 뒤까지 돌아보지는 않는다.
+	const float NoticeYaw = bSpeaking ? 100.0f : 72.0f;
+	const bool bLooking = FMath::Abs(ViewYaw) < NoticeYaw && (bSpeaking || ToView.Size() < NoticeDistance);
+
+	const float Time = GetWorld()->GetTimeSeconds() + Phase;
+	float WantedYaw = 9.0f * FMath::PerlinNoise1D(Time * 0.17f);
+	float WantedPitch = 3.5f * FMath::PerlinNoise1D(Time * 0.21f + 40.0f);
+	float WantedHeadYaw = WantedYaw;
+	float WantedHeadPitch = WantedPitch;
+	if (bLooking)
+	{
+		WantedYaw = ViewYaw;
+		WantedPitch = ViewPitch;
+		WantedHeadYaw = FMath::Clamp(ViewYaw * 0.72f, -MaxHeadYawDegrees, MaxHeadYawDegrees) + 1.6f * FMath::PerlinNoise1D(Time * 0.6f);
+		WantedHeadPitch = FMath::Clamp(ViewPitch * 0.5f, -10.0f, 12.0f) + 1.4f * FMath::PerlinNoise1D(Time * 0.5f + 20.0f);
+		if (bSpeaking)
+		{
+			// 말하는 동안에는 고개가 말을 따라 조금씩 끄덕인다.
+			WantedHeadPitch += 2.4f * FMath::PerlinNoise1D(Time * 1.7f + 80.0f);
+		}
+	}
+	HeadYaw = FMath::FInterpTo(HeadYaw, WantedHeadYaw, DeltaTime, bLooking ? 2.6f : 1.2f);
+	HeadPitch = FMath::FInterpTo(HeadPitch, WantedHeadPitch, DeltaTime, bLooking ? 2.6f : 1.2f);
+
+	// 눈은 한곳에 멈춰 있지 않고 잘게 옮겨 다닌다.
+	EyeDriftTimeLeft -= DeltaTime;
+	if (EyeDriftTimeLeft <= 0.0f)
+	{
+		EyeDriftTimeLeft = FMath::FRandRange(0.35f, 1.7f);
+		EyeDrift = FVector2f(FMath::FRandRange(-1.6f, 1.6f), FMath::FRandRange(-0.9f, 0.9f));
+	}
+	EyeYaw = FMath::FInterpTo(EyeYaw, FMath::Clamp(WantedYaw - HeadYaw + EyeDrift.X, -MaxEyeYawDegrees, MaxEyeYawDegrees), DeltaTime, 20.0f);
+	EyePitch = FMath::FInterpTo(EyePitch, FMath::Clamp(WantedPitch - HeadPitch + EyeDrift.Y, -MaxEyePitchDegrees, MaxEyePitchDegrees), DeltaTime, 20.0f);
+}

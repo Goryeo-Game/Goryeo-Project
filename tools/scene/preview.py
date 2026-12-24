@@ -1,8 +1,14 @@
-import bpy,pickle,sys,numpy as np,math,mathutils
-D=pickle.load(open('scene.pkl','rb')); args=sys.argv[1:]
-views={'p1':((1085,-40,156),(1006,-168,118)),'p2':((3018,-130,160),(2972,-306,122)),'p3':((1625,20,145),(1640,140,98)),'p4':((650,20,166),(830,57,125)),'wall':((1250,40,164),(1500,-250,110)),'start':((60,0,164),(900,10,170)),'gate':((880,40,164),(1090,-600,120)),'child':((1330,20,164),(1720,170,130)),'cart':((1560,-60,164),(2100,110,95)),'gran':((2560,-90,164),(2900,-560,165)),
+import os,bpy,pickle,sys,numpy as np,math,mathutils
+FIRE=bool(os.environ.get('FIRE'));D=pickle.load(open('fire.pkl' if FIRE else 'scene.pkl','rb')); args=sys.argv[1:]
+views={'paper1':((886,100,50),(930,129,2)),'paper1f':((640,30,164),(930,128,20)),'jar':((2760,40,160),(3060,-170,60)),'elder':((4120,40,160),(4460,-150,70)),'w3':((3300,-60,160),(3640,30,70)),'wreck':((1180,-60,160),(1560,40,70)),'look':((2150,-120,160),(1200,60,150)),'p1':((1085,-40,156),(1006,-168,118)),'p2':((3018,-130,160),(2972,-306,122)),'p3':((1625,20,145),(1640,140,98)),'p4':((650,20,166),(830,57,125)),'wall':((1250,40,164),(1500,-250,110)),'start':((60,0,164),(900,10,170)),'gate':((880,40,164),(1090,-600,120)),'child':((1330,20,164),(1720,170,130)),'cart':((1560,-60,164),(2100,110,95)),'gran':((2560,-90,164),(2900,-560,165)),
 'end':((4250,30,164),(5250,10,190)),'back':((3300,40,164),(1900,60,150)),'yard':((1060,-430,164),(1080,-1000,150)),'top':((-700,-1500,1500),(1500,0,0)),'roof':((3500,-60,164),(3950,420,300)),'top2':((2000,-1900,1500),(3300,200,0))}
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene
+HAZE=((.040,.0150,.0075),.032)                       # 불빛을 받은 연기의 빛깔과 짙기(1m마다)
+def haze(t,sh,add=False):
+    N=t.nodes.new;L=t.links.new;cd=N('ShaderNodeCameraData');lp=N('ShaderNodeLightPath');e=N('ShaderNodeMath');e.operation='MULTIPLY_ADD';L(cd.outputs[2],e.inputs[0]);e.inputs[1].default_value=-HAZE[1];e.inputs[2].default_value=.12;x=N('ShaderNodeMath');x.operation='EXPONENT';L(e.outputs[0],x.inputs[0]);y=N('ShaderNodeMath');y.operation='SUBTRACT';y.inputs[0].default_value=1;y.use_clamp=True;L(x.outputs[0],y.inputs[1]);f=N('ShaderNodeMath');f.operation='MULTIPLY';L(y.outputs[0],f.inputs[0]);L(lp.outputs[0],f.inputs[1])
+    em=N('ShaderNodeBsdfTransparent') if add else N('ShaderNodeEmission')
+    if not add: em.inputs[0].default_value=(*HAZE[0],1)
+    m=N('ShaderNodeMixShader');L(f.outputs[0],m.inputs[0]);L(sh,m.inputs[1]);L(em.outputs[0],m.inputs[2]);return m.outputs[0]
 def mat(n,q):
     m=bpy.data.materials.new(n);m.use_nodes=True;t=m.node_tree;L=t.links.new;t.nodes.clear();N=t.nodes.new
     a=N('ShaderNodeTexImage');a.image=bpy.data.images.load(f"//tex/{q['tex']}_A.png" if 0 else f"/home/claude/scene/tex/{q['tex']}_A.png",check_existing=True);a.image.alpha_mode='CHANNEL_PACKED'
@@ -21,7 +27,7 @@ def mat(n,q):
     p.inputs['Metallic'].default_value=q.get('metal',0)
     if q.get('skin'): p.inputs['Subsurface Weight'].default_value=.25;p.inputs['Subsurface Radius'].default_value=(1,.35,.18);p.inputs['Subsurface Scale'].default_value=.006
     if q['emit']>0: L(mul.outputs[2],p.inputs['Emission Color']);p.inputs['Emission Strength'].default_value=q['emit']
-    o=N('ShaderNodeOutputMaterial');L(p.outputs[0],o.inputs[0]);return m
+    o=N('ShaderNodeOutputMaterial');L(haze(t,p.outputs[0]) if FIRE else p.outputs[0],o.inputs[0]);return m
 M={n:mat(n,q) for n,q in D['s'].items()}
 F=np.array([1,-1,1.])*.01
 for n,sf,v,nn,uv,f,I in D['m']:
@@ -33,10 +39,37 @@ for n,sf,v,nn,uv,f,I in D['m']:
         if n in('lamppaper','flameS','flameL','litter','fringe','sheet'): ob.visible_shadow=False
 for p,c,cd,r,fl,sh,sz in D['l']:
     l=bpy.data.lights.new('l','POINT');l.color=c;l.energy=cd*4*math.pi;l.shadow_soft_size=sz*.01;ob=bpy.data.objects.new('l',l);ob.location=p*F;sc.collection.objects.link(ob)
-s=bpy.data.lights.new('moon','SUN');s.energy=.16;s.color=(.60,.74,1);s.angle=.02;ob=bpy.data.objects.new('moon',s);d=mathutils.Vector((.35,.62,-.70));ob.rotation_euler=d.to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(ob)
+s=bpy.data.lights.new('moon','SUN');s.energy=.05 if FIRE else .16;s.color=(.60,.74,1);s.angle=.02;ob=bpy.data.objects.new('moon',s);d=mathutils.Vector((.35,.62,-.70));ob.rotation_euler=d.to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(ob)
 w=bpy.data.worlds.new('w');sc.world=w;w.use_nodes=True;w.node_tree.nodes['Background'].inputs[0].default_value=(.20,.30,.52,1);w.node_tree.nodes['Background'].inputs[1].default_value=.045
+if FIRE:
+    w.node_tree.nodes['Background'].inputs[0].default_value=(.22,.25,.34,1);w.node_tree.nodes['Background'].inputs[1].default_value=.020
+    t=w.node_tree;N=t.nodes.new;L=t.links.new;tc=N('ShaderNodeTexCoord');sz=N('ShaderNodeSeparateXYZ');L(tc.outputs[0],sz.inputs[0]);nz=N('ShaderNodeTexNoise');mp=N('ShaderNodeMapping');mp.inputs[3].default_value=(1.6,1.6,3.4);L(tc.outputs[0],mp.inputs[0]);L(mp.outputs[0],nz.inputs[0]);nz.inputs[2].default_value=1.7;nz.inputs[3].default_value=7;nz.inputs[8].default_value=.5
+    ad=N('ShaderNodeMath');ad.operation='MULTIPLY_ADD';L(nz.outputs[0],ad.inputs[0]);ad.inputs[1].default_value=-.75;L(sz.outputs[2],ad.inputs[2]);a2=N('ShaderNodeMath');L(ad.outputs[0],a2.inputs[0]);a2.inputs[1].default_value=.42;cr=N('ShaderNodeValToRGB');cr.color_ramp.elements[0].color=(.075,.027,.012,1);cr.color_ramp.elements[1].color=(.0045,.0036,.0042,1);cr.color_ramp.elements[1].position=.62;L(a2.outputs[0],cr.inputs[0]);bg=N('ShaderNodeBackground');L(cr.outputs[0],bg.inputs[0]);lp=N('ShaderNodeLightPath');mx=N('ShaderNodeMixShader');L(lp.outputs[0],mx.inputs[0]);L(w.node_tree.nodes['Background'].outputs[0],mx.inputs[1]);L(bg.outputs[0],mx.inputs[2]);L(mx.outputs[0],t.nodes['World Output'].inputs[0])
+    def smat(kind):
+        m=bpy.data.materials.new(kind);m.use_nodes=True;t=m.node_tree;L=t.links.new;t.nodes.clear();N=t.nodes.new;a=N('ShaderNodeTexImage');a.image=bpy.data.images.load(f'/home/claude/scene/tex/{kind}_book.png');a.image.alpha_mode='CHANNEL_PACKED';e=N('ShaderNodeEmission');T=N('ShaderNodeBsdfTransparent')
+        if kind=='fire': L(a.outputs[0],e.inputs[0]);e.inputs[1].default_value=2.0;q=N('ShaderNodeAddShader');L(e.outputs[0],q.inputs[0]);L(T.outputs[0],q.inputs[1]);out=haze(t,q.outputs[0],True)
+        else:
+            uv=N('ShaderNodeUVMap');uv.uv_map='h';sp=N('ShaderNodeSeparateXYZ');L(uv.outputs[0],sp.inputs[0]);cr=N('ShaderNodeValToRGB');cr.color_ramp.elements[0].color=(.17,.058,.021,1);cr.color_ramp.elements[1].color=(.017,.012,.0115,1);cr.color_ramp.elements[1].position=.75;L(sp.outputs[1],cr.inputs[0]);mu=N('ShaderNodeMix');mu.data_type='RGBA';mu.blend_type='MULTIPLY';mu.inputs[0].default_value=1;L(a.outputs[0],mu.inputs[6]);L(cr.outputs[0],mu.inputs[7]);L(mu.outputs[2],e.inputs[0]);e.inputs[1].default_value=1.
+            q=N('ShaderNodeMixShader');al=N('ShaderNodeMath');al.operation='MULTIPLY';L(a.outputs[1],al.inputs[0]);al.inputs[1].default_value=.86;L(al.outputs[0],q.inputs[0]);L(T.outputs[0],q.inputs[1]);L(e.outputs[0],q.inputs[2]);out=haze(t,q.outputs[0],True)
+        o=N('ShaderNodeOutputMaterial');L(out,o.inputs[0]);return m
+    SM={k:smat(k) for k in('fire','smoke')};SP=[]
+    for kind,p,wd,h,ph in D['sp']:
+        k=int(ph*64);c,rr=k%8,k//8;me=bpy.data.meshes.new('sp');a,b=wd*.005,h*.01;me.from_pydata([(-a,0,0),(a,0,0),(a,0,b),(-a,0,b)],[],[(0,1,2,3)]);u=me.uv_layers.new(name='u');z=me.uv_layers.new(name='h')
+        for i,(x,y) in enumerate(((0,0),(1,0),(1,1),(0,1))): u.data[i].uv=((c+x)/8,1-(rr+1-y)/8);z.data[i].uv=(x,y)
+        me.uv_layers.active=u;u.active_render=True;me.materials.append(SM[kind]);ob=bpy.data.objects.new('sp',me);ob.location=np.array(p)*F;ob.visible_shadow=ob.visible_diffuse=ob.visible_glossy=False;sc.collection.objects.link(ob);SP.append(ob)
+if FIRE:                                            # 날리는 불티
+    rg=np.random.default_rng(4);ve=[];fa=[]
+    for kind,p,wd,h,ph in D['sp']:
+        if kind!='fire' or h<100: continue
+        for _ in range(int(h/14)):
+            c=(p+rg.normal(size=3)*[wd*.7,wd*.7,0]+[0,0,h*rg.uniform(.3,2.4)])*F;d=rg.normal(size=3)*[1,1,.6]+[0,0,.9];d/=np.linalg.norm(d);l=rg.uniform(.015,.075);k=rg.uniform(.0022,.0055);sd=np.cross(d,rg.normal(size=3));sd/=np.linalg.norm(sd);n=len(ve);ve+=[tuple(c-d*l),tuple(c+sd*k),tuple(c+d*l),tuple(c-sd*k)];fa.append((n,n+1,n+2,n+3))
+    me=bpy.data.meshes.new('em');me.from_pydata(ve,[],fa);m=bpy.data.materials.new('em');m.use_nodes=True;b=m.node_tree.nodes['Principled BSDF'];b.inputs['Base Color'].default_value=(0,0,0,1);b.inputs['Emission Color'].default_value=(1,.26,.03,1);b.inputs['Emission Strength'].default_value=9;me.materials.append(m);ob=bpy.data.objects.new('em',me);ob.visible_diffuse=ob.visible_shadow=False;sc.collection.objects.link(ob)
+sc.cycles.transparent_max_bounces=48
 sc.render.engine='CYCLES';sc.cycles.samples=int(args[1]) if len(args)>1 else 40;sc.cycles.use_denoising=True;sc.cycles.max_bounces=3;sc.cycles.diffuse_bounces=2;sc.cycles.glossy_bounces=1;sc.cycles.sample_clamp_indirect=2;sc.render.threads_mode='AUTO';sc.render.use_persistent_data=True
-W=int(args[2]) if len(args)>2 else 960;sc.render.resolution_x=W;sc.render.resolution_y=W*9//16;sc.view_settings.view_transform='AgX';sc.view_settings.exposure=float(args[3]) if len(args)>3 else 1.6;sc.render.image_settings.file_format='JPEG'
+W=int(args[2]) if len(args)>2 else 960;sc.render.resolution_x=W;sc.render.resolution_y=W*9//16;sc.view_settings.view_transform='Filmic' if FIRE else 'AgX';sc.view_settings.look='Medium High Contrast' if FIRE else 'None';sc.view_settings.exposure=float(args[3]) if len(args)>3 else 1.6;sc.render.image_settings.file_format='JPEG'
 cam=bpy.data.cameras.new('c');cam.angle=math.radians(84);co=bpy.data.objects.new('c',cam);sc.collection.objects.link(co);sc.camera=co;cam.clip_end=500
 for v in args[0].split(','):
-    a,b=[np.array(q,float)*F for q in views[v]];co.location=a;co.rotation_euler=mathutils.Vector(b-a).to_track_quat('-Z','Y').to_euler();sc.render.filepath=f'/home/claude/scene/pv_{v}.jpg';bpy.ops.render.render(write_still=True);print('done',v,flush=True)
+    a,b=[np.array(q,float)*F for q in views[v]];co.location=a;co.rotation_euler=mathutils.Vector(b-a).to_track_quat('-Z','Y').to_euler()
+    if FIRE:
+        for ob in SP: ob.hide_render=(ob.location-co.location).length<2.6;d=ob.location-co.location;ob.rotation_euler=(0,0,math.atan2(d.y,d.x)-math.pi/2)
+    sc.render.filepath=f"/home/claude/scene/{'fv' if FIRE else 'pv'}_{v}.jpg";bpy.ops.render.render(write_still=True);print('done',v,flush=True)
