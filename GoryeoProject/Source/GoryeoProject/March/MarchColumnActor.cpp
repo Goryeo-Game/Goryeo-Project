@@ -1,15 +1,12 @@
 ﻿#include "March/MarchColumnActor.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
-#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GoryeoProject.h"
 #include "March/NorthMarch.h"
-#include "Materials/MaterialInstanceDynamic.h"
-#include "World/PlaceMaterials.h"
 #include "World/StoryPersonActor.h"
 #include "World/StoryPlaceActor.h"
-#include "World/StoryPlaceData.h"
+#include "World/StoryRopes.h"
 
 namespace MarchColumnSettings
 {
@@ -62,14 +59,9 @@ namespace MarchColumnSettings
 	/** 끝쇠와 앞의 군사를 비켜 간다. */
 	constexpr float RiderFarSide = 300.0f;
 
-	constexpr int32 RopeSegments = 9;
-	constexpr double RopeThickness = 2.1;
 	constexpr float RopeSag = 11.0f;
 	/** 아무도 묶이지 않은 줄은 눈 위에 끌린다. */
 	constexpr float EmptyRopeSag = 92.0f;
-	/** 허리 뒤의 매듭과 묶인 손목의 자리 */
-	const FVector WaistKnot(-17.0, 0.0, 99.0);
-	const FVector Wrists(25.0, 0.0, 94.0);
 	/** 솔이는 다른 사람보다 작다. */
 	constexpr double ChildScale = 0.72;
 }
@@ -238,32 +230,10 @@ void AMarchColumnActor::TieRopes(bool bMakdongMissing)
 		LastMiddle = Index;
 	}
 
-	MakeRopeComponent();
-}
-
-void AMarchColumnActor::MakeRopeComponent()
-{
-	using namespace MarchColumnSettings;
-
-	const int32 WantedCount = RopeLinks.Num() * RopeSegments;
 	if (!Ropes)
 	{
-		FPlaceSurface RopeSurface;
-		RopeSurface.Name = TEXT("march_rope");
-		RopeSurface.TextureName = TEXT("hemp");
-		RopeSurface.Tint = FLinearColor(1.05f, 0.86f, 0.58f);
-		Ropes = NewObject<UInstancedStaticMeshComponent>(this);
-		Ropes->SetMobility(EComponentMobility::Movable);
-		Ropes->SetupAttachment(RootComponent);
-		Ropes->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
-		Ropes->SetMaterial(0, PlaceMaterials::Create(this, RopeSurface));
-		Ropes->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Ropes->RegisterComponent();
-		AddInstanceComponent(Ropes);
+		Ropes = StoryRopes::MakeComponent(*this);
 	}
-	RopeTransforms.Init(FTransform(FQuat::Identity, FVector::ZeroVector, FVector(0.01)), WantedCount);
-	Ropes->ClearInstances();
-	Ropes->AddInstances(RopeTransforms, false, true);
 	Ropes->SetVisibility(true);
 }
 
@@ -405,24 +375,13 @@ void AMarchColumnActor::UpdateRopes(const FVector& PlayerFeet)
 		return Person->GetActorTransform().TransformPosition(OwnKnot);
 	};
 
-	const double GroundHeight = SlotLocation.Z + RopeThickness;
-	int32 SegmentIndex = 0;
+	TArray<FRopeSpan> Spans;
 	for (const FRopeLink& Link : RopeLinks)
 	{
-		const FVector Start = FindKnot(Link.Front, WaistKnot);
-		const FVector End = FindKnot(Link.Back, Wrists);
-		FVector Previous = Start;
-		for (int32 Step = 1; Step <= RopeSegments; ++Step, ++SegmentIndex)
-		{
-			const double Amount = static_cast<double>(Step) / RopeSegments;
-			FVector Next = FMath::Lerp(Start, End, Amount);
-			Next.Z = FMath::Max(Next.Z - 4.0 * Link.Sag * Amount * (1.0 - Amount), GroundHeight);
-			const FVector Along = Next - Previous;
-			const double SegmentLength = FMath::Max(Along.Size(), 0.1);
-			// 원기둥은 높이와 지름이 모두 100cm이다. 마디가 벌어져 보이지 않게 조금 길게 놓는다.
-			RopeTransforms[SegmentIndex] = FTransform(FRotationMatrix::MakeFromZ(Along).ToQuat(), (Previous + Next) * 0.5, FVector(RopeThickness * 0.01, RopeThickness * 0.01, (SegmentLength + RopeThickness * 0.5) * 0.01));
-			Previous = Next;
-		}
+		FRopeSpan& Span = Spans.AddDefaulted_GetRef();
+		Span.Start = FindKnot(Link.Front, StoryRopes::WaistKnot);
+		Span.End = FindKnot(Link.Back, StoryRopes::Wrists);
+		Span.Sag = Link.Sag;
 	}
-	Ropes->BatchUpdateInstancesTransforms(0, RopeTransforms, true, true, true);
+	StoryRopes::Update(*Ropes, Spans, SlotLocation.Z);
 }

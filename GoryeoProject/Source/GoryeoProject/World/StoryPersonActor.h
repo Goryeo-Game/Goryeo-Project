@@ -6,6 +6,7 @@
 
 class UMaterialInstanceDynamic;
 class UStaticMesh;
+class UStaticMeshComponent;
 
 /** 이야기 속 사람의 모습. 숨을 쉬고, 눈을 깜빡이고, 다가온 플레이어를 바라보고, 말할 때 입을 움직인다. */
 UCLASS()
@@ -33,6 +34,13 @@ public:
 
 	/** 목소리 파일에 적힌 이름. 앉은 모습(뒤에 Sit)과 걷는 모습(앞에 March_)은 같은 사람이다. */
 	const FString& GetSpeakerId() const { return SpeakerId; }
+	void SetSpeakerId(const FString& NewSpeakerId) { SpeakerId = NewSpeakerId; }
+
+	/** 땅에서 목까지의 높이 (cm) */
+	double GetNeckHeight() const { return NeckLocation.Z; }
+
+	/** 손목에 감긴 줄(rope)처럼 옷차림의 한 부분을 보이거나 감춘다. */
+	void SetPartVisible(const FString& PartName, bool bNewVisible);
 
 	/** 입의 자리. 목소리가 나는 곳이다. */
 	FVector GetMouthLocation() const;
@@ -42,6 +50,9 @@ public:
 
 	/** 정해진 길을 따라 걷는다. 길 위의 자리는 부르는 쪽에서 정하고, 여기서는 걸은 만큼 발을 옮긴다. */
 	void WalkAt(const FVector& NewLocation, float NewYaw, float WalkedDistance);
+
+	/** 발을 옮기지 않고 그 자리에 놓는다. */
+	void PlaceAt(const FVector& NewLocation, float NewYaw);
 
 	/** 손에 든 횃불이나 등불의 자리 (이 사람을 기준으로 한 cm). 든 것이 없으면 false */
 	bool FindLamp(FVector& OutLocation) const;
@@ -69,6 +80,9 @@ private:
 	/** 파일에 적힌 차례대로. 만들지 못한 모양은 비어 있다. */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMesh>> Meshes;
+
+	/** 부분의 이름으로 찾는다. 부품은 이 액터가 붙들고 있다. */
+	TMultiMap<FString, TWeakObjectPtr<UStaticMeshComponent>> Parts;
 
 	FString PersonId;
 	FString SpeakerId;

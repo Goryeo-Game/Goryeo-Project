@@ -67,10 +67,23 @@
 
 ## 끌려가는 길 (에피소드 1-2)
 
-- `prisoners.py`: 줄에 묶인 여섯 사람. `python3 prisoners.py makdong`처럼 부르면 선 모습과 앉은 모습을 함께 만든다. 이름은 makdong, gopdan, soli, handol, kkeut, bau이다. 그다음 `python3 person.py makdong makdongsit`으로 `People/Makdong.scene`, `MakdongSit.scene`을 만든다. 한돌과 끝쇠는 낮에 뒷모습만 보이므로 앉은 모습만 게임에 넣었다.
+- `prisoners.py`: 줄에 묶인 여섯 사람. `python3 prisoners.py makdong`처럼 부르면 선 모습과 앉은 모습을 함께 만든다. 이름은 makdong, gopdan, soli, handol, kkeut, bau이다. 그다음 `python3 person.py makdong makdongsit`으로 `People/Makdong.scene`, `MakdongSit.scene`을 만든다. 끌려가는 길에서 한돌과 끝쇠는 낮에 뒷모습만 보이므로 앉은 모습만 쓰고, 여리참에서는 선 모습도 쓴다.
 - `crowd.py march`: 함께 걷는 포로와 거란 군사, 낮의 한돌과 끝쇠 (`People/March_*.scene`)
 - `march_layout.py`: 눈 덮인 길과 야영지. `MARCH=day FIRE=1 AFTER=1 python3 export.py`는 `MarchDay.scene`, `MARCH=night python3 export.py`는 `MarchNight.scene`을 만든다. 길의 자리(`Road_*`)와 지나치는 물건의 자리(`Hint_*`)도 여기에 적혀 있다.
 - `march_preview.py`: 줄지어 선 사람들까지 그려 본다. 차례는 `March/MarchColumnActor.cpp`의 표와 같아야 한다. `MARCH=day HZ=.0052 FIRE=1 AFTER=1 CROWD=2500 python3 preview.py w1`, `MARCH=night CROWD=1 python3 preview.py c1`
+
+## 여리참의 하루 (에피소드 1-2)
+
+- `yeori_layout.py`: 새벽과 낮의 들판, 저녁의 숲. `YEORI=dawn FIRE=1 AFTER=1 python3 export.py`처럼 부르고 dawn, noon, evening을 쓴다. 결과는 `YeoriDawn.scene`, `YeoriNoon.scene`, `YeoriEvening.scene`이다. FIRE와 AFTER를 빼면 하늘빛이 잘못 적힌다.
+- `field_parts.py`: 소나무, 마른 풀, 쓰러진 나무. `march_layout.py`도 함께 쓴다. `pine_near`는 가까이에서 보는 소나무다.
+- `yeori_preview.py`: 사람들까지 세워 그려 본다. `YEORI=evening FIRE=1 AFTER=1 CROWD=1 python3 preview.py e1,e3`. 자리는 `Yeori/Yeori*Actor.cpp`와 같아야 한다.
+- `walk_yeori.py`: 자리마다 걸어서 갈 수 있는지, 밖으로 새어 나가는 틈이 없는지 살핀다.
+- 할머니 덕금은 `python3 prisoners.py deok`, `python3 person.py deok deoksit`으로 만든다. 횃불을 든 거란 군사는 `crowd.py march`가 함께 만든다.
+
+## 시작 화면
+
+- `menu_shots.sh`: 장면마다 배경 그림을 그려 `menu/`에 모은다. 사람까지 세우므로 메모리를 많이 쓰고 오래 걸린다.
+- `menu_shots.py`: 모은 그림을 1600x900으로 다듬고, 왼쪽과 아래를 덮는 `Shade.png`를 만든다. 결과 `Menu/`를 `SceneData/Menu`에 복사한다. `python3 menu_shots.py mock <StoryScenes.cpp 경로> Burning`은 글자까지 얹은 확인용 그림이다.
 
 ## 시작 장면
 

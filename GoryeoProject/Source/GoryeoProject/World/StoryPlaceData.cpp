@@ -172,7 +172,7 @@ bool FStoryPlaceData::LoadFromFile(const FString& FilePath)
 	{
 		int32 AmbienceNumber = 0;
 		Reader << AmbienceNumber;
-		if (AmbienceNumber == static_cast<int32>(EPlaceAmbience::Burning) || AmbienceNumber == static_cast<int32>(EPlaceAmbience::AshenMorning))
+		if (AmbienceNumber >= static_cast<int32>(EPlaceAmbience::Burning) && AmbienceNumber <= static_cast<int32>(EPlaceAmbience::SnowstormDusk))
 		{
 			Ambience = static_cast<EPlaceAmbience>(AmbienceNumber);
 		}

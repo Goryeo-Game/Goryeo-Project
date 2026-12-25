@@ -41,6 +41,9 @@ public:
 	/** 고를 사람이 있는지. 아무도 만나지 않았다면 적을 것도 없다. */
 	bool HasPeople() const { return !MetWitnesses.IsEmpty(); }
 
+	/** 장면을 골라 중간부터 시작할 때, 앞에서 만난 사람들을 알려 준다. */
+	void SetMetWitnesses(const TArray<FWitnessTestimony>& NewWitnesses) { MetWitnesses = NewWitnesses; }
+
 	void OpenBook();
 
 	ERecordChoice GetChoice(FName WitnessId) const;

@@ -110,8 +110,21 @@ def tiled_roof(F,L,D,ze,zr,key,eave=70):
         for x in np.arange(-X+14,X-13,28): r=26*(abs(x)/X)**3.2*.35;box(c,F.p(x,rng.normal()*.5,zz+k*4.1+r),(27.4,25-k*1.7+rng.normal(),3.5),F.R,.7,60)
     for x in np.arange(-X+16,X-15,33): r=26*(abs(x)/X)**3.2*.35;S.put('tileA',F.p(x,0,zz+20+r),F.R@Rz(90),(1.35,1.02,1.2))
     for sx in(-1,1): S.put('tileEnd',F.p(sx*(X-4),0,zz+17),F.R@Rz(-90*sx),(2.1,2,2.1))
-    for sx in(-1,1):                                # 박공벽
-        P=np.array([[F.p(sx*(L/2),y*D*1.0*(1-a),ze-25+(zr-ze+5)*a) for a in np.linspace(0,1,7)] for y in np.linspace(-1,1,9)]);grid(under,P,np.array([[(y,a) for a in np.linspace(0,1,7)] for y in np.linspace(-1,1,9)]),flip=(sx<0))
+    keep=rng.bit_generator.state                    # 아래는 나중에 더한 것이다. 다른 물건의 자리가 바뀌지 않게 난수의 차례를 되돌려 둔다
+    fill=wood if key=='gran' else under
+    def both(P,U,out,flip): grid(fill,P,U,flip=flip);grid(fill,P-F.R@A(*out)*4,U,flip=not flip)      # 겉과, 4cm 안쪽의 속
+    top=lambda x,y: surf(x,1-abs(y)/Y,1)[2]
+    for s in(-1,1):                                 # 처마도리와, 서까래 사이를 메운 흙(당골막이)
+        zc=top(0,D)-30.5;tube(wood,[F.p(x,s*D,zc) for x in np.linspace(-X+7,X-7,9)],11,12,100)
+        for sx in(-1,1): m=Mesh();lathe(m,[(.01,0),(11,0)],12,30,R=basis(A(sx,0,0)),c=A(sx*(X-7),s*D,zc));wood.merge(m,F.R,F.o)
+        x=np.linspace(-L/2-5,L/2+5,max(int(L/24),6));P=np.array([[F.p(a,s*(D+4.5),b) for b in np.linspace(ze-22,top(a,D+4.5)-4,5)] for a in x]);both(P,np.array([[(a/190,b*.35) for b in np.linspace(0,1,5)] for a in x]),(0,s,0),s>0)
+    for sx in(-1,1):                                # 박공벽. 들보 위에서 지붕 밑까지 빈틈없이 막는다
+        y=np.linspace(-D-4.5,D+4.5,31);P=np.array([[F.p(sx*(L/2+4.5),b,ze-28+(top(L/2+4.5,b)-4-ze+28)*a) for a in np.linspace(0,1,9)] for b in y]);both(P,np.array([[(b/190,(ze-28+(top(L/2,b)-ze+24)*a)/190) for a in np.linspace(0,1,9)] for b in y]),(sx,0,0),sx<0)
+        if D>60:                                    # 드러난 대들보와 대공
+            h=ze+(zr-ze)*.30;w_=Y*(1-(.30+22/(zr-ze))**(1/1.28))-6;beam(wood,F.p(sx*(L/2+6),-w_,h),F.p(sx*(L/2+6),w_,h),13,18,1.4)
+            beam(wood,F.p(sx*(L/2+6),0,h),F.p(sx*(L/2+6),0,zr-22),13,15,1.2)
+            for y0 in(-w_*.55,w_*.55): beam(wood,F.p(sx*(L/2+6),y0,ze-10),F.p(sx*(L/2+6),y0,h),11,12,1.)
+    rng.bit_generator.state=keep
 def thatch_roof(F,L,D,ze,zr,key,eave=62,seed=0):
     X=L/2+eave;Y=D+eave;n=2.7
     def H(x,y): r=np.clip((np.abs(x/X)**n+np.abs(y/Y)**n)**(1/n),0,1);rx=np.clip((np.abs(x)-(X-Y)*.75)/(X-(X-Y)*.75),0,1);q=np.sqrt(rx**2+(y/Y)**2);q=np.maximum(np.clip(q,0,1),r**7);return ze+(zr-ze)*(1-q**1.65)+7*fbm(x/90,y/70,seed)+3.4*np.abs(np.sin(q*np.pi*6.5))*(q>.08)
@@ -152,6 +165,9 @@ def house(o,yaw,L,D,H,roof,key,bays=3,lit=(),door=None,seed=0,porch=False):
                 for k in range(4): box(w,F.p(mid+sx*(6+k*(W/8-1.5)),-D+2+rng.normal()*.3,z0+18+(H-44)/2),(W/8-2,4,H-46),F.R,.6,110)
                 for z in(.25,.75): box(w,F.p(mid+sx*W/4,-D-2,z0+18+(H-44)*z),(W/2-10,4.5,7),F.R,.8,110)
                 tube(S.chunk('iron',key),[F.p(mid+sx*8+np.cos(q)*5,-D-5,z0+H*.48+np.sin(q)*5) for q in np.linspace(0,6.28,13)],.8,5)
+            keep=rng.bit_generator.state;box(w,F.p(mid,-D+1,z0+H-20),(W+6,11,17),F.R,1.2,110);box(w,F.p(mid,-D+1,z0+17),(W+6,11,10),F.R,1.2,110)      # 문틀의 위아래와 옆
+            for sx in(-1,1): box(w,F.p(mid+sx*(W/2-2),-D+1,z0+H/2),(9,11,H-20),F.R,1.2,110)
+            box(S.chunk('dark',key),F.p(mid,-D+7,z0+H/2),(W+8,2,H-12),F.R,.1,70);rng.bit_generator.state=keep      # 널 사이로 뒤가 비치지 않게 막는다
         else:
             ww,wh,wz=min(W*.62,118),62,z0+H*.56
             box(mu,F.p(mid,-D,z0+(H*.56-wh/2)/2+2),(W,8,H*.56-wh/2-6),F.R,.4,190);box(mu,F.p(mid,-D,z0+H*.56+wh/2+(H*.44-wh/2)/2),(W,8,H*.44-wh/2-6),F.R,.4,190)
@@ -207,10 +223,18 @@ def gate(o,yaw,W,H,roof,key,open_deg=0,lamp=True,solid=True):
             box(w,Q.p(-s*pw*n/2,5,z*(H-20)+12),(pw*n-3,5,11),Q.R,1,120)
             for k in range(n): m=Mesh();lathe(m,[(3.4,0),(2.9,1.6),(.01,2.6)],8,20,R=Q.R@Rx(90),c=Q.p(-s*(pw*(k+.5)),-2.4,z*(H-20)+12));S.chunk('iron',key).merge(m)
         tube(S.chunk('iron',key),[Q.p(-s*(pw*n-9)+np.cos(q)*6,-5.5,H*.5+np.sin(q)*6) for q in np.linspace(0,6.28,15)],1,6)
+        keep=rng.bit_generator.state;box(w,Q.p(-s*pw*n/2,3.4,H/2+4),(pw*n-1,1.8,H-23),Q.R,.3,120)      # 널 사이가 비치지 않게 뒤에 댄 널
+        if not open_deg and s>0: box(w,F.p(0,6.2,H/2+4),(13,2.4,H-23),F.R,.5,120)
+        rng.bit_generator.state=keep
         if solid: S.solid(Q.p(-s*pw*n/2,0,H/2),(pw*n,12,H),Q.yaw)
     beam(w,F.p(-W/2-34,0,H+4),F.p(W/2+34,0,H+4),22,26,2);beam(w,F.p(-W/2,0,9),F.p(W/2,0,9),16,18,3)
     if roof=='tile': tiled_roof(Frame(F.p(0,0,0),yaw),W+40,34,H+34,H+92,key,eave=52)
     else: thatch_roof(Frame(F.p(0,0,0),yaw),W+30,30,H+30,H+88,key,eave=48,seed=4)
+    keep=rng.bit_generator.state
+    if roof=='tile': box(w,F.p(0,0,H+19),(W+48,78,5),F.R,1,120)
+    else:                                                  # 들보와 이엉 사이를 흙으로 메운다
+        box(S.chunk('mudwall',key),F.p(0,0,H+34),(W+26,11,38),F.R,1,190)
+    rng.bit_generator.state=keep
     if lamp: lantern(F.p(W/2-2,-52,H-26));beam(w,F.p(W/2-2,0,H+14),F.p(W/2-2,-60,H+17),6,6,1)
     return F
 def tree(o,h,seed,key='tree'):
@@ -231,3 +255,14 @@ FIRE=bool(os.environ.get('FIRE'))
 AFTER=bool(os.environ.get('AFTER'))      # 불이 꺼진 뒤. FIRE=1과 함께 준다
 if FIRE: exec(open('burn.py').read())
 if AFTER: exec(open('ruin.py').read())
+def longer(fn,old,new,*a,**k):
+    """담의 끝을 옮긴다. 옛 자리로 한 번 놓아 본 뒤 거두고 새 자리에 놓아, 뒤에 놓이는 물건들의 난수 차례를 그대로 둔다"""
+    st=rng.bit_generator.state;L=[S.col,S.lights]+[getattr(S,n) for n in('sprites','sg') if hasattr(S,n)];n0=[len(x) for x in L];C={q:(len(m.v),m.c) for q,m in S.chunks.items()};I={q:len(v) for q,v in S.inst.items()}
+    fn(*old,*a,**k);end=rng.bit_generator.state
+    for x,n in zip(L,n0): del x[n:]
+    for q,m in list(S.chunks.items()):
+        n,c=C.get(q,(0,0));m.c=c
+        for x in(m.v,m.n,m.uv,m.f): del x[n:]
+        if q not in C: del S.chunks[q]
+    for q,v in S.inst.items(): del v[I.get(q,0):]
+    rng.bit_generator.state=st;fn(*new,*a,**k);rng.bit_generator.state=end

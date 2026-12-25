@@ -34,9 +34,11 @@ def people():
     P['kkeut']=('NeighborYouth',T,(11,8,-6,6),'middleage_asian_male',(.76,.67,.57),.45,1.02,{'robe_ash':'robe_soot','robe_white':'robe_worn'})
     T=macro('male',{'young':.80,'old':.20},muscle='maxmuscle',weight='averageweight',height=.10);T.update({'head/head-rectangular':.25,'chin/chin-width-incr':.4,'nose/nose-scale-horiz-incr':.3,'nose/nose-scale-vert-decr':.15,'cheek/~-cheek-volume-decr':.15,'mouth/mouth-scale-horiz-incr':.2,'eyes/~-eye-height2-decr':.15,'eyes/~-eye-bag-incr':.3,**eyes(.45),**brow(.4)})
     P['bau']=('NeighborYouth',T,(6,4,-3,2),'middleage_asian_male',(.84,.74,.64),.2,1.02,{'robe_ash':'robe_reed','robe_white':'robe_worn'})
+    T=macro('female',{'old':.92,'young':.08},height=-.42,weight='averageweight');T.update({'head/head-round':.3,'cheek/~-cheek-bones-incr':.4,'cheek/~-cheek-volume-decr':.5,'chin/chin-width-incr':.2,'nose/nose-scale-horiz-incr':.4,'nose/nose-scale-vert-decr':.15,'eyes/~-eye-bag-incr':.6,'head/head-age-incr':.35,'mouth/mouth-scale-horiz-incr':.2,**eyes(.30),**brow(.4)})
+    P['deok']=('OpenGateGrandmother',T,(14,9,-10,-4),'old_asian_female',(.76,.70,.64),1.,1.04,{'robe_ochre':'robe_clay','robe_white':'robe_worn','robe_skirt':'robe_dusk','robe_undyed':'robe_worn','robe_madder':'robe_soot','robe_indigo':'robe_dusk'})
     return P
 base_name,T,sp,skn,tint,old,hs,RE=people()[ID];kind=faces_names.SHORT[base_name];seed=70+list(people()).index(ID);asym(T,seed,.45)
-FREE=ID=='kkeut'                                              # 길을 알려 준 사내는 묶이지 않았다
+FREE=ID in('kkeut','deok')                                    # 길을 알려 준 사내는 묶이지 않았다. 덕금은 줄이 끊긴 뒤에 만난다
 rest=arms({'L':(.34,-1,.04),'R':(.34,-1,.02)},{'L':(.14,-1,.30),'R':(.14,-1,.26)},{'L':(.0,-1,.28),'R':(.0,-1,.24)},20)
 BODY=T;C={base_name:dict(T=T,pose=lean(dict(rest if FREE else bound()),*sp),skin=skn,tint=tint,head=hs)}
 import hair;H0=hair.Head

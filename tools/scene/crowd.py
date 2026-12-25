@@ -199,14 +199,16 @@ def build(name):
     elif name=='Walk_TownLamp': o,p=body('keeper');ren={'robe_undyed':'w_cloth3'};e,L=lantern(hands(o)[1]+A(4,0,4),26);ex=e+[bundle((-24,0,120),22,61,'w_cloth2')]
     elif name in('March_Rider','March_Rider2'):
         k=name[-1]=='2';rb='k_robe2' if k else 'k_robe';o,p=ride('kkeut',{'robe_soot':rb,'robe_worn':rb},rb);o=[q for q in o if not q[0].startswith(('hair','rope'))];ex=horse('w_horse2' if k else 'w_horse')+khitan(p,'k_fur2' if k else 'k_fur',11+4*k)+whisker(p,k)+saber(A(-6,-27,p[2]-44))+bowcase(A(-10,30,p[2]-40))
-    elif name in('March_Soldier','March_Soldier2'):
-        k=name[-1]=='2';rb='k_robe' if k else 'k_robe2';o,p=body('kkeut');h=hands(o);ren={'robe_soot':rb,'robe_worn':rb,'cord_dark':'k_leather'};o=[q for q in o if not q[0].startswith(('hair','rope'))];ex=khitan(p,'k_fur' if k else 'k_fur2',21+4*k)+whisker(p,2+k)+(spear(h[1]) if not k else [])+saber(A(-4,-21,p[2]-46))+bowcase(A(-9,23,p[2]-42))
+    elif name in('March_Soldier','March_Soldier2','March_SoldierTorch'):
+        k=name[-1]=='2';th=name.endswith('Torch');rb='k_robe' if k else 'k_robe2';o,p=body('kkeut');h=hands(o);ren={'robe_soot':rb,'robe_worn':rb,'cord_dark':'k_leather'};o=[q for q in o if not q[0].startswith(('hair','rope'))];ex=khitan(p,'k_fur' if k else 'k_fur2',21+4*k)+whisker(p,2+k)+(spear(h[1]) if not k and not th else [])+saber(A(-4,-21,p[2]-46))+bowcase(A(-9,23,p[2]-42))
+        if th: e,L=torch(h[1]+A(8,0,16));ex+=e                # 눈보라 속을 뒤지는 군사
     elif name in('March_Man','March_Old','March_Woman','March_Youth'):
         k,ren,ex={'March_Man':('bau',{'robe_reed':'robe_grey'},[]),'March_Old':('makdong',{'robe_clay':'robe_ash'},[bundle((-22,0,108),17,71,'w_cloth3')]),'March_Woman':('gopdan',{'robe_moss':'robe_clay','robe_soot':'robe_rust'},[]),'March_Youth':('handol',{'robe_dusk':'robe_moss'},[])}[name];o,p=body(k);o=[q for q in o if q[0]!='bandage']
+    elif name=='March_Horse': return [(n,)+still(m) for n,m in horse('w_horse')],A(60,0,150),None      # 주인을 잃은 말
     elif name in('March_Handol','March_Kkeutsoe'): o,p=body({'March_Handol':'handol','March_Kkeutsoe':'kkeut'}[name]);o=strands('handol',o,.65) if name=='March_Handol' else o      # 걷는 동안에는 거의 뒷모습만 보이는 두 사람
     parts=[(ren.get(q[0],q[0]),)+tuple(q[1:]) for q in o]+[(n,)+still(m) for n,m in ex];return parts,A(*p),None if L is None else A(*L)
 NAMES=['Walk_Guard','Walk_GuardTorch','Walk_Rider','Walk_RiderTorch','Walk_King','Walk_Official','Walk_OfficialLamp','Walk_Bearer','Walk_Palanquin','Walk_Palanquin2','Walk_Maid','Walk_WomanLoad','Walk_WomanBaby','Walk_Jige','Walk_Sack','Walk_Elder','Walk_Grandma','Walk_Child','Walk_TownLamp']
-MARCH=['March_Rider','March_Rider2','March_Soldier','March_Soldier2','March_Man','March_Old','March_Woman','March_Youth','March_Handol','March_Kkeutsoe']
+MARCH=['March_Rider','March_Rider2','March_Soldier','March_Soldier2','March_Man','March_Old','March_Woman','March_Youth','March_Handol','March_Kkeutsoe','March_SoldierTorch','March_Horse']
 def info(n):
     """질감, 빛깔, 거칠기, 도드라짐, 쇠, 살갗, 빛"""
     if n in SURF: t,c,r,e=SURF[n];return t,c,r,.6 if t=='hemp' else 1.,.85 if t=='steel' else 0.,0,e

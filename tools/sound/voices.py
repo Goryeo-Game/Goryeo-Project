@@ -23,6 +23,8 @@ def treat(x,sr,p,trem,db):
     a=abs(x)>.02;x=x*10**(db/20)/np.sqrt((x[a]**2).mean());return np.tanh(x*1.1)/1.1
 for _k,_v in dict(Makdong=(7,.88,.94,.010,-20),Gopdan=(2,.95,1.0,0,-20.5),Soli=(0,.95,1.27,0,-21),Handol=(5,.94,.96,0,-20.5),Kkeutsoe=(6,.92,1.10,0,-22),Bau=(8,.92,.93,0,-20.5)).items():
     CAST.update({_k+d:_v for d in('','1','2','3','4')})          # 에피소드 1-2의 사람들. 이름 뒤의 번호는 며칠째인지를 나타낸다
+for _k,_v in dict(Soldier=(5,1.02,1.03,0,-19.5),Woman=(3,.97,.96,0,-20.5),Youth=(8,.96,1.13,0,-21),Old=(7,.88,.89,.014,-20.5),Man=(9,.96,.98,0,-20.5),Deokgeum=(2,.86,.87,.013,-20.5)).items(): CAST[_k]=_v      # 여리참에서 만나는 사람들
+SHOUT='^(Handol_Fog_2|Bau_Arrow_2|Handol_Horse_1|Soldier_Dawn_1|Soldier_Noon_1|Bau_Lost_1|Deokgeum_Call_1)$'      # 외치는 말
 CAST['Narrator']=(7,.86,.965,0,-19.5)                             # 시작 장면의 해설
 SPOKEN={'993년':'구백구십삼 년','1009년':'천구 년','1010년':'천십 년','40만':'사십만','3만 명':'삼만 명'}      # 화면에는 숫자로 적고 읽을 때는 풀어 읽는다
 def spoken(text):
@@ -66,4 +68,6 @@ if __name__=='__main__':
             x,sr=say(t,text,sid,sp/p);h=r(x,sr);q=difflib.SequenceMatcher(None,cl(text),cl(h)).ratio()
             if best is None or q>best[0]: best=(q,x,h)
             if q>=.999: break
-        y=treat(best[1],sr,p,tr,db);sf.write(f'out/Voices/{key}.wav',y.astype('f4'),SR,subtype='PCM_16');print(key,round(best[0],2),round(len(y)/SR,1),'초 F0',f0(y,SR),'최대',round(abs(y).max(),2),'' if best[0]>.999 else text+' → '+best[2],flush=True)
+        y=treat(best[1],sr,p,tr,db)
+        if re.search(SHOUT,key): y=loud(y);y=np.tanh(y*10**((db+1.5)/20)/np.sqrt((y[abs(y)>.02]**2).mean()))
+        sf.write(f'out/Voices/{key}.wav',y.astype('f4'),SR,subtype='PCM_16');print(key,round(best[0],2),round(len(y)/SR,1),'초 F0',f0(y,SR),'최대',round(abs(y).max(),2),'' if best[0]>.999 else text+' → '+best[2],flush=True)

@@ -11,7 +11,7 @@ TINT={n:(t,ast.literal_eval(c),float(r or 1)) for n,t,c,r in re.findall(r"T\('(\
 def surf(n):
     if n in TINT: t,c,r=TINT[n];return t,c,r,.6 if t=='hemp' else 1.,.85 if n.startswith('armor') or n=='brass' else 0,0
     return n,(1,1,1),1.,1.,0.,int(n.startswith('skin_'))
-PRISON=dict(Makdong='makdong',Gopdan='gopdan',Soli='soli',Handol='handol',Kkeutsoe='kkeut',Bau='bau')      # 포로들 (prisoners.py). 앉은 모습은 이름 뒤에 Sit이 붙는다
+PRISON=dict(Makdong='makdong',Gopdan='gopdan',Soli='soli',Handol='handol',Kkeutsoe='kkeut',Bau='bau',Deokgeum='deok')      # 포로들 (prisoners.py). 앉은 모습은 이름 뒤에 Sit이 붙는다
 SHORT.update({k+t:v+t.lower() for k,v in PRISON.items() for t in('','Sit') if os.path.exists(f'npc_{v}{t.lower()}.pkl')})
 os.makedirs('People',exist_ok=True)
 for ID,s in SHORT.items():

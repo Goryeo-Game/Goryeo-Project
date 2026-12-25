@@ -100,6 +100,9 @@ bool AStoryPersonActor::BuildPerson(const FString& NewPersonId, const AStoryPers
 		Component->SetBoundsScale(1.15f);
 		Component->RegisterComponent();
 		AddInstanceComponent(Component);
+		FString PartName = Source.Name;
+		PartName.RemoveFromStart(TEXT("person_"));
+		Parts.Add(PartName, Component);
 	}
 
 	Phase = static_cast<float>(GetTypeHash(PersonId) % 1000) * 0.1f;
@@ -137,6 +140,25 @@ void AStoryPersonActor::WalkAt(const FVector& NewLocation, float NewYaw, float W
 	SetActorLocationAndRotation(NewLocation, FRotator(0.0, NewYaw, 0.0));
 	UpdateFacing();
 	AdvanceSteps(WalkedDistance);
+}
+
+void AStoryPersonActor::PlaceAt(const FVector& NewLocation, float NewYaw)
+{
+	SetActorLocationAndRotation(NewLocation, FRotator(0.0, NewYaw, 0.0));
+	UpdateFacing();
+}
+
+void AStoryPersonActor::SetPartVisible(const FString& PartName, bool bNewVisible)
+{
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> FoundParts;
+	Parts.MultiFind(PartName, FoundParts);
+	for (const TWeakObjectPtr<UStaticMeshComponent>& Part : FoundParts)
+	{
+		if (UStaticMeshComponent* Component = Part.Get())
+		{
+			Component->SetVisibility(bNewVisible);
+		}
+	}
 }
 
 void AStoryPersonActor::AdvanceSteps(float WalkedDistance)

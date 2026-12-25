@@ -24,29 +24,12 @@ def field():
         x=e+sg*np.r_[-60,200,700,1600,3200,6000,10000,14000];v=np.linspace(-BW,BW,13);X,V=np.meshgrid(np.sort(x),v,indexing='ij');Y=V+yc(np.clip(X,*ROAD));grid(S.chunk('field','end%d'%sg),np.stack([X,Y,height(X,Y)-14*(np.abs(X-e)<90)+ss(2000,14000,np.abs(X-e))*1500*(1+.6*fbm(X/6000,Y/900,8))],-1),np.stack([Y/900,-X/900],-1))
     S.solid(A((ROAD[0]+ROAD[1])/2,0,-51),(ROAD[1]-ROAD[0]+4000,9000,100))
 field();H=lambda x,y: float(height(np.array(float(x)),np.array(float(y))))-4
-# 소나무 세 가지
-def pine(k,h,far=''):
-    q=np.random.default_rng(200+k);tr,lf=Mesh(),Mesh();b=A(q.normal()*30,q.normal()*30,0);pts=[b*(t/8)**1.6+A(q.normal()*7*(t>0),q.normal()*7*(t>0),h*t/8) for t in range(9)];tube(tr,pts,np.linspace(17,4,9),9,90)
-    for t in np.linspace(.42,1.,9):
-        i=t*8;c=np.array([np.interp(i,range(9),[p[j] for p in pts]) for j in range(3)]);n=5 if t<.9 else 3
-        for a in np.arange(n)*2*np.pi/n+q.random()*6:
-            L=(1.12-t)*h*q.uniform(.30,.46)+26;e=c+A(np.cos(a)*L,np.sin(a)*L,-L*.12+q.normal()*8);tube(tr,[c,(c+e)/2+A(0,0,L*.07),e],[5.2*(1.25-t),3.2*(1.25-t),1.4],5,60);w=L*.52
-            for f in((.8,) if far else (.58,1.)):                          # 잎은 짧은 바늘 다발. 가운데의 뭉치가 눈을 받는다
-                p=c+(e-c)*f+A(q.normal()*w*.25,q.normal()*w*.25,7+q.normal()*4);rr=w*q.uniform(.58,.80)*(1.25 if far else 1);lf.merge(P.lump(p-A(0,0,3),(rr*.36,rr*.36,rr*.13),int(q.integers(9999)),6));m=64 if far else 190;az=q.random(m)*6.28;el=q.uniform(-.35,1.05,m);d=np.stack([np.cos(az)*np.cos(el),np.sin(az)*np.cos(el),np.sin(el)],-1);o=p+d*[rr*.62,rr*.62,rr*.2]*q.uniform(.5,1.,(m,1));l=q.uniform(15,33,m)[:,None]*(1.3 if far else 1);wd=2.9 if far else 1.35;sd=np.cross(d,q.normal(size=(m,3)));sd/=np.linalg.norm(sd,axis=1,keepdims=True);V3=np.stack([o-sd*wd,o+sd*wd,o+d*l],1).reshape(-1,3);N3=np.repeat(d*.6+[0,0,.55],3,0);N3/=np.linalg.norm(N3,axis=1,keepdims=True);F3=np.arange(m*3).reshape(-1,3);U3=np.tile([[0,0],[.05,0],[.02,.3]],(m,1));lf.add(V3,N3,U3,F3)
-    S.proto(f'pine{k}t'+far,'bark',tr);S.proto(f'pine{k}l'+far,'needle',lf)
-for k,h in enumerate((620,760,540)): pine(k,h);pine(k,h,'f')      # f는 멀리 서는 것
+from field_parts import *                                    # 소나무, 마른 풀, 쓰러진 나무
 def pines(n,x0,x1,d0,d1,sides=(-1,1),solid=False):
     for _ in range(n):
         x=r_.uniform(x0,x1);y=float(yc(x))+r_.choice(sides)*r_.uniform(d0,d1)**1.;k=int(r_.integers(3));R=Rz(r_.random()*360);sc=r_.uniform(.75,1.25);p=(x,y,H(x,y)-12);g='f' if not DAY or abs(y-float(yc(x)))>1050 else '';S.put(f'pine{k}t'+g,p,R,sc);S.put(f'pine{k}l'+g,p,R,sc)
 def grass(n,x0,x1,d0,d1):
     for _ in range(n): x=r_.uniform(x0,x1);y=float(yc(x))+r_.choice((-1,1))*r_.uniform(d0,d1);S.put('reed',(x,y,H(x,y)+4),Rz(r_.random()*360),r_.uniform(.7,1.3))
-m=Mesh();q=np.random.default_rng(8)                          # 눈 위로 솟은 마른 풀
-for _ in range(26): a=q.random()*6.28;L=q.uniform(24,62);b=A(q.normal()*11,q.normal()*11,-6);tube(m,[b,b+A(np.cos(a)*L*.12,np.sin(a)*L*.12,L*.6),b+A(np.cos(a)*L*.42,np.sin(a)*L*.42,L)],[.55,.45,.12],3,30)
-S.proto('reed','straw',m)
-def trunk(c,yaw,L=150,r=25,key='trunk'):
-    """걸터앉을 만한 쓰러진 나무"""
-    R=Rz(yaw)@Ry(90);c=A(*c);z=np.linspace(-L/2,L/2,13);k=np.random.default_rng(int(abs(c[0])+abs(c[1])));m=Mesh();lathe(m,[(.01,-L/2-1)]+[(r*(1+.05*np.sin(i*1.9)+.03*k.normal()),a) for i,a in enumerate(z)]+[(.01,L/2+1)],16,80,c=c+A(0,0,r-3),R=R,wob=.05);S.chunk('bark',key).merge(m)
-    for s in(-1,1): lathe(S.chunk('woodpale',key),[(.01,0),(r*.86,0),(r*.9,-1)],16,40,c=c+Rz(yaw)@A(s*(L/2+1.6),0,0)+A(0,0,r-3),R=Rz(yaw)@Ry(90*s))
 if DAY:
     exec(re.search(r"def cart\(.*?return P,RR\n",open('layout.py').read(),re.S)[0].replace('P=lambda','Q=lambda').replace('P(','Q(').replace('return P','return Q'))
     grass(700,-1500,21000,340,1500);pines(26,-1500,3000,1500,5200);pines(40,4500,9000,1700,5200);pines(130,10800,13400,460,2600);pines(170,13200,16600,430,2600);pines(60,16600,21500,900,4200)

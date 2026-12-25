@@ -75,7 +75,11 @@ enum class EPlaceAmbience : int32
 	SnowyNight = 0,
 	Burning = 1,
 	/** 불이 꺼진 뒤의 흐린 아침 */
-	AshenMorning = 2
+	AshenMorning = 2,
+	/** 몇 걸음 앞이 겨우 보이는 안개 낀 새벽 */
+	FoggyDawn = 3,
+	/** 해가 지고 눈보라가 치는 저녁 */
+	SnowstormDusk = 4
 };
 
 /** 플레이어와 증언자가 설 자리 */

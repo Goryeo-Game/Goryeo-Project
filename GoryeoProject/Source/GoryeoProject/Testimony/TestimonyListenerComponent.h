@@ -47,6 +47,13 @@ public:
 	/** 이야기 밖에서 겪은 일도 아는 것에 더한다. */
 	void AddKnowledge(FName NewKnowledge) { Knowledge.Add(NewKnowledge); }
 
+	/** 장면을 골라 중간부터 시작할 때, 앞에서 이미 이야기를 들은 것으로 한다. */
+	void AddHeardWitness(FName WitnessId)
+	{
+		HeardWitnessIds.Add(WitnessId);
+		Knowledge.Add(WitnessId);
+	}
+
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 protected:

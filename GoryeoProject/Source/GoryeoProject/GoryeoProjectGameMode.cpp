@@ -4,6 +4,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
+#include "Blueprint/UserWidget.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -21,12 +22,18 @@
 #include "Story/MorningAfterActor.h"
 #include "Story/PassingDaysActor.h"
 #include "Story/PrologueActor.h"
+#include "Story/ReturnHintWidget.h"
+#include "Story/StartMenuActor.h"
+#include "Story/StoryScenes.h"
 #include "Testimony/GaegyeongWitnesses.h"
 #include "Testimony/RecordBookComponent.h"
 #include "Testimony/TestimonyListenerComponent.h"
 #include "Testimony/WitnessActor.h"
 #include "TimerManager.h"
 #include "World/StoryPlaceActor.h"
+#include "Yeori/YeoriDawnActor.h"
+#include "Yeori/YeoriEveningActor.h"
+#include "Yeori/YeoriNoonActor.h"
 
 #define LOCTEXT_NAMESPACE "GoryeoGameMode"
 
@@ -62,6 +69,21 @@ void AGoryeoProjectGameMode::PrepareStory()
 	GetWorldTimerManager().ClearTimer(PrepareStoryTimer);
 
 	AGoryeoProjectCharacter* PlayerCharacter = Cast<AGoryeoProjectCharacter>(PlayerPawn);
+	StartMenu = bBuildStoryPlace && bShowStartMenu && PlayerCharacter ? GetWorld()->SpawnActor<AStartMenuActor>() : nullptr;
+	if (StartMenu)
+	{
+		StartMenu->OnNewGame.BindUObject(this, &AGoryeoProjectGameMode::BeginNewGame);
+		StartMenu->OnSceneChosen.BindUObject(this, &AGoryeoProjectGameMode::BeginAtScene);
+		StartMenu->Begin(PlayerCharacter);
+		return;
+	}
+	BeginNewGame();
+}
+
+void AGoryeoProjectGameMode::BeginNewGame()
+{
+	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+	AGoryeoProjectCharacter* PlayerCharacter = PlayerController ? Cast<AGoryeoProjectCharacter>(PlayerController->GetPawn()) : nullptr;
 	Prologue = bBuildStoryPlace && bPlayPrologue && PlayerCharacter ? GetWorld()->SpawnActor<APrologueActor>() : nullptr;
 	if (Prologue)
 	{
@@ -70,6 +92,79 @@ void AGoryeoProjectGameMode::PrepareStory()
 		return;
 	}
 	OpenFirstPlace();
+}
+
+const FString& AGoryeoProjectGameMode::FindSceneFile(EStoryScene Scene) const
+{
+	switch (Scene)
+	{
+	case EStoryScene::Burning:
+		return BurningPlaceFile;
+	case EStoryScene::Morning:
+		return MorningPlaceFile;
+	case EStoryScene::MarchFirstDay:
+	case EStoryScene::MarchSecondDay:
+	case EStoryScene::MarchThirdDay:
+	case EStoryScene::MarchLastMorning:
+		return MarchDayFile;
+	case EStoryScene::MarchFirstNight:
+	case EStoryScene::MarchSecondNight:
+	case EStoryScene::MarchThirdNight:
+		return MarchNightFile;
+	case EStoryScene::YeoriDawn:
+		return YeoriDawnFile;
+	case EStoryScene::YeoriNoon:
+		return YeoriNoonFile;
+	case EStoryScene::YeoriEvening:
+		return YeoriEveningFile;
+	default:
+		return StoryPlaceFile;
+	}
+}
+
+void AGoryeoProjectGameMode::BeginAtScene(EStoryScene Scene, bool bAskedMuch)
+{
+	APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+	APawn* PlayerPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
+	if (!PlayerPawn)
+	{
+		return;
+	}
+
+	const FEarlierStory EarlierStory = StoryScenes::GetEarlierStory(Scene, bAskedMuch);
+	if (UTestimonyListenerComponent* Listener = PlayerPawn->FindComponentByClass<UTestimonyListenerComponent>())
+	{
+		for (const FName& WitnessId : EarlierStory.HeardWitnessIds)
+		{
+			Listener->AddHeardWitness(WitnessId);
+		}
+		for (const FName& Known : EarlierStory.Knowledge)
+		{
+			Listener->AddKnowledge(Known);
+		}
+	}
+	URecordBookComponent* RecordBook = PlayerPawn->FindComponentByClass<URecordBookComponent>();
+	if (RecordBook && Scene > EStoryScene::Departure)
+	{
+		// the two sheets of paper go to people met on the first night
+		RecordBook->SetMetWitnesses(GaegyeongWitnesses::GetNightOfDeparture());
+	}
+
+	// the parts of the march follow one another in the same order as on the start screen
+	const bool bOnMarch = Scene >= EStoryScene::MarchFirstDay && Scene <= EStoryScene::MarchLastMorning;
+	MarchStage = bOnMarch ? static_cast<EMarchStage>(static_cast<uint8>(Scene) - static_cast<uint8>(EStoryScene::MarchFirstDay)) : EMarchStage::FirstDay;
+
+	const FString& SceneFile = FindSceneFile(Scene);
+	if (!BuildStoryPlace(SceneFile, PlayerController, PlayerPawn))
+	{
+		UE_LOG(LogGoryeoProject, Error, TEXT("Could not build %s"), *SceneFile);
+		BuildStoryPlace(StoryPlaceFile, PlayerController, PlayerPawn);
+	}
+	if (PlayerController->PlayerCameraManager)
+	{
+		// the start screen still covers the view and lifts by itself
+		PlayerController->PlayerCameraManager->StartCameraFade(1.0f, 0.0f, 0.5f, FLinearColor::Black);
+	}
 }
 
 void AGoryeoProjectGameMode::OpenFirstPlace()
@@ -97,7 +192,11 @@ void AGoryeoProjectGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+	APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+	if (PlayerController && bShowStartMenu)
+	{
+		UpdateReturnKey(*PlayerController, DeltaSeconds);
+	}
 	if (!bAllowPlaceSwitchKey || !CurrentPlace || !PlayerController || !PlayerController->GetPawn())
 	{
 		return;
@@ -105,6 +204,43 @@ void AGoryeoProjectGameMode::Tick(float DeltaSeconds)
 	if (PlayerController->WasInputKeyJustPressed(EKeys::P))
 	{
 		TravelToNextPlace();
+	}
+}
+
+void AGoryeoProjectGameMode::UpdateReturnKey(APlayerController& PlayerController, float DeltaSeconds)
+{
+	const bool bHeld = !IsValid(StartMenu) && PlayerController.IsInputKeyDown(EKeys::M);
+	if (!bHeld)
+	{
+		ReturnHeldSeconds = 0.0f;
+		if (ReturnHint)
+		{
+			ReturnHint->RemoveFromParent();
+			ReturnHint = nullptr;
+		}
+		return;
+	}
+
+	// above the prologue and the dark screens between two places
+	constexpr int32 HintLayer = 90;
+	constexpr float HoldSeconds = 1.2f;
+	if (!ReturnHint)
+	{
+		ReturnHint = CreateWidget<UReturnHintWidget>(&PlayerController, UReturnHintWidget::StaticClass());
+		if (ReturnHint)
+		{
+			ReturnHint->AddToViewport(HintLayer);
+		}
+	}
+	const bool bAlreadyReturning = ReturnHeldSeconds >= HoldSeconds;
+	ReturnHeldSeconds += DeltaSeconds;
+	if (ReturnHint)
+	{
+		ReturnHint->SetHeldAmount(FMath::Min(ReturnHeldSeconds / HoldSeconds, 1.0f));
+	}
+	if (ReturnHeldSeconds >= HoldSeconds && !bAlreadyReturning)
+	{
+		PlayerController.RestartLevel();
 	}
 }
 
@@ -122,6 +258,18 @@ void AGoryeoProjectGameMode::TravelToNextPlace()
 	{
 		TravelToPlace(MarchDayFile, EMarchStage::FirstDay);
 	}
+	else if (CurrentPlaceFile == YeoriDawnFile)
+	{
+		TravelToPlace(YeoriNoonFile);
+	}
+	else if (CurrentPlaceFile == YeoriNoonFile)
+	{
+		TravelToPlace(YeoriEveningFile);
+	}
+	else if (CurrentPlaceFile == YeoriEveningFile)
+	{
+		TravelToPlace(StoryPlaceFile);
+	}
 	else if (MarchStage != EMarchStage::LastMorning)
 	{
 		const EMarchStage NextStage = static_cast<EMarchStage>(static_cast<uint8>(MarchStage) + 1);
@@ -129,7 +277,7 @@ void AGoryeoProjectGameMode::TravelToNextPlace()
 	}
 	else
 	{
-		TravelToPlace(StoryPlaceFile);
+		TravelToPlace(YeoriDawnFile);
 	}
 }
 
@@ -139,7 +287,7 @@ void AGoryeoProjectGameMode::TravelToPlace(const FString& PlaceFile, EMarchStage
 	const APawn* PlayerPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
 	UTestimonyListenerComponent* Listener = PlayerPawn ? PlayerPawn->FindComponentByClass<UTestimonyListenerComponent>() : nullptr;
 	const URecordBookComponent* RecordBook = PlayerPawn ? PlayerPawn->FindComponentByClass<URecordBookComponent>() : nullptr;
-	if (!Listener || Listener->IsListening() || IsValid(PassingDays) || IsValid(Prologue) || (RecordBook && RecordBook->IsOpen()) || GetWorldTimerManager().IsTimerActive(TravelTimer))
+	if (!Listener || Listener->IsListening() || IsValid(PassingDays) || IsValid(Prologue) || IsValid(StartMenu) || (RecordBook && RecordBook->IsOpen()) || GetWorldTimerManager().IsTimerActive(TravelTimer))
 	{
 		return;
 	}
@@ -213,14 +361,16 @@ void AGoryeoProjectGameMode::OnDaysPassed()
 	{
 		return;
 	}
-	if (NextPlaceFile.IsEmpty() && bNextEpisodeWaiting)
+	if (NextPlaceFile.IsEmpty() && AfterClosing.IsBound())
 	{
-		BeginNextEpisode();
+		const FSimpleDelegate NextStory = AfterClosing;
+		AfterClosing.Unbind();
+		NextStory.Execute();
 		return;
 	}
 	if (NextPlaceFile.IsEmpty())
 	{
-		// the episode is over, start again from the first night
+		// the episode is over, go back to the start screen
 		PlayerController->RestartLevel();
 		return;
 	}
@@ -271,7 +421,7 @@ void AGoryeoProjectGameMode::OnEpisodeOver()
 	DaysScene.bEnding = true;
 	DaysScene.EndingHint = LOCTEXT("NextEpisodeHint", "[E] 다음 이야기로");
 	DaysScene.ReturningHint = LOCTEXT("NextEpisodeWait", "북쪽으로 가는 중");
-	bNextEpisodeWaiting = true;
+	AfterClosing.BindUObject(this, &AGoryeoProjectGameMode::BeginMarch);
 	PassDays(DaysScene, FString());
 }
 
@@ -286,10 +436,8 @@ void AGoryeoProjectGameMode::StartMarchStage(EMarchStage Stage)
 	PassDays(NorthMarch::GetPassage(Stage), GetMarchFile(Stage));
 }
 
-void AGoryeoProjectGameMode::BeginNextEpisode()
+void AGoryeoProjectGameMode::ClearLastScreen()
 {
-	bNextEpisodeWaiting = false;
-
 	// the old dark screen makes way for a new one, so hide the alley behind the camera fade
 	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
 	if (PlayerController && PlayerController->PlayerCameraManager)
@@ -301,6 +449,11 @@ void AGoryeoProjectGameMode::BeginNextEpisode()
 		PassingDays->Destroy();
 	}
 	PassingDays = nullptr;
+}
+
+void AGoryeoProjectGameMode::BeginMarch()
+{
+	ClearLastScreen();
 	StartMarchStage(EMarchStage::FirstDay);
 }
 
@@ -315,7 +468,49 @@ void AGoryeoProjectGameMode::OnMarchStageOver()
 	const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
 	const APawn* PlayerPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
 	const UTestimonyListenerComponent* Listener = PlayerPawn ? PlayerPawn->FindComponentByClass<UTestimonyListenerComponent>() : nullptr;
-	PassDays(NorthMarch::GetClosing(Listener ? Listener->GetKnowledge() : TSet<FName>()), FString());
+	FPassingDaysScene DaysScene = NorthMarch::GetClosing(Listener ? Listener->GetKnowledge() : TSet<FName>());
+	DaysScene.EndingHint = LOCTEXT("NextSceneHint", "[E] 다음 장면으로");
+	DaysScene.ReturningHint = LOCTEXT("NextSceneWait", "안개 속으로 걸어가는 중");
+	AfterClosing.BindUObject(this, &AGoryeoProjectGameMode::BeginYeori);
+	PassDays(DaysScene, FString());
+}
+
+void AGoryeoProjectGameMode::BeginYeori()
+{
+	ClearLastScreen();
+	PassDays(YeoriStory::GetPassage(EYeoriStage::Dawn), YeoriDawnFile);
+}
+
+void AGoryeoProjectGameMode::OnYeoriSceneOver()
+{
+	if (CurrentPlaceFile == YeoriDawnFile)
+	{
+		PassDays(YeoriStory::GetPassage(EYeoriStage::Noon), YeoriNoonFile);
+	}
+	else if (CurrentPlaceFile == YeoriNoonFile)
+	{
+		PassDays(YeoriStory::GetPassage(EYeoriStage::Evening), YeoriEveningFile);
+	}
+	else
+	{
+		const APlayerController* PlayerController = GetWorld()->GetFirstPlayerController();
+		const APawn* PlayerPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
+		const UTestimonyListenerComponent* Listener = PlayerPawn ? PlayerPawn->FindComponentByClass<UTestimonyListenerComponent>() : nullptr;
+		PassDays(YeoriStory::GetClosing(Listener ? Listener->GetKnowledge() : TSet<FName>()), FString());
+	}
+}
+
+AStorySceneActor* AGoryeoProjectGameMode::SpawnYeoriScene(const FString& PlaceFile) const
+{
+	if (PlaceFile == YeoriDawnFile)
+	{
+		return GetWorld()->SpawnActor<AYeoriDawnActor>();
+	}
+	if (PlaceFile == YeoriNoonFile)
+	{
+		return GetWorld()->SpawnActor<AYeoriNoonActor>();
+	}
+	return PlaceFile == YeoriEveningFile ? GetWorld()->SpawnActor<AYeoriEveningActor>() : nullptr;
 }
 
 bool AGoryeoProjectGameMode::BuildStoryPlace(const FString& PlaceFile, APlayerController* PlayerController, APawn* PlayerPawn)
@@ -351,6 +546,11 @@ bool AGoryeoProjectGameMode::BuildStoryPlace(const FString& PlaceFile, APlayerCo
 		// its people are kept for the next part of the march
 		MarchNorth->Leave();
 	}
+	if (IsValid(YeoriScene))
+	{
+		YeoriScene->Destroy();
+	}
+	YeoriScene = nullptr;
 	if (CurrentPlace)
 	{
 		CurrentPlace->Destroy();
@@ -430,16 +630,23 @@ bool AGoryeoProjectGameMode::BuildStoryPlace(const FString& PlaceFile, APlayerCo
 			MarchNorth->OnStageOver.BindUObject(this, &AGoryeoProjectGameMode::OnMarchStageOver);
 			MarchNorth->Begin(StoryPlace, Cast<AGoryeoProjectCharacter>(PlayerPawn), MarchStage);
 		}
-		if (PlayerController->PlayerCameraManager && IsValid(PassingDays))
-		{
-			// the dark screen lifts by itself from here on
-			PlayerController->PlayerCameraManager->StopCameraFade();
-		}
 	}
 	else if (IsValid(MarchNorth))
 	{
 		MarchNorth->Destroy();
 		MarchNorth = nullptr;
+	}
+
+	YeoriScene = SpawnYeoriScene(PlaceFile);
+	if (YeoriScene)
+	{
+		YeoriScene->OnSceneOver.BindUObject(this, &AGoryeoProjectGameMode::OnYeoriSceneOver);
+		YeoriScene->Begin(StoryPlace, Cast<AGoryeoProjectCharacter>(PlayerPawn));
+	}
+	if (PlayerController->PlayerCameraManager && IsValid(PassingDays))
+	{
+		// the dark screen lifts by itself from here on
+		PlayerController->PlayerCameraManager->StopCameraFade();
 	}
 	return true;
 }

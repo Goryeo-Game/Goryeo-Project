@@ -164,7 +164,7 @@ void UPrologueWidget::AddTitle(UCanvasPanel* RootCanvas)
 	};
 	AddRow(StoryFonts::Book, 21.0f, PrologueStyle::Muted, LOCTEXT("Episode", "에피소드 1-1"), 0.0f);
 	AddRow(StoryFonts::Brush, 92.0f, PrologueStyle::Paper, LOCTEXT("Title", "임금이 떠난 골목"), 10.0f);
-	AddRow(StoryFonts::Book, 17.0f, PrologueStyle::Muted, LOCTEXT("Fiction", "전쟁의 큰 줄기는 사료를 따랐고, 골목의 사람들과 이야기는 지어냈다."), 54.0f);
+	AddRow(StoryFonts::Book, 17.0f, PrologueStyle::Muted, LOCTEXT("Fiction", "전쟁의 큰 줄기는 사료를 따랐고, 골목의 사람들과 이야기는 지어냈습니다."), 54.0f);
 	AddRow(StoryFonts::Book, 17.0f, PrologueStyle::Muted, LOCTEXT("Voice", "해설은 AI로 만든 목소리입니다."), 8.0f);
 }
 

@@ -80,7 +80,6 @@ private:
 	AStoryPersonActor* TakePerson(const FString& PersonId, float MotionDistance);
 	void PlaceWalker(const FWalker& Walker, float WalkedDistance) const;
 	void TieRopes(bool bMakdongMissing);
-	void MakeRopeComponent();
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AStoryPersonActor>> People;
@@ -91,7 +90,6 @@ private:
 	FStoryRoad Road;
 	TArray<FWalker> Walkers;
 	TArray<FRopeLink> RopeLinks;
-	TArray<FTransform> RopeTransforms;
 	float Head = 0.0f;
 
 	int32 RiderIndex = INDEX_NONE;

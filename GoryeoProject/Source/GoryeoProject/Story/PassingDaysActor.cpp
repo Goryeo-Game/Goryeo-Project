@@ -194,12 +194,12 @@ void APassingDaysActor::UpdateReading()
 
 	if (DaysScene.bEnding)
 	{
-		DaysWidget->SetHint(DaysScene.EndingHint.IsEmpty() ? LOCTEXT("RestartHint", "[E] 처음으로 돌아간다") : DaysScene.EndingHint);
+		DaysWidget->SetHint(DaysScene.EndingHint.IsEmpty() ? LOCTEXT("RestartHint", "[E] 시작 화면으로 돌아간다") : DaysScene.EndingHint);
 		// 앞의 글도 다시 또렷하게 보여 준다.
 		DaysWidget->SetAllDaysClear(true);
 		if (WasSkipPressed())
 		{
-			DaysWidget->SetHint(DaysScene.ReturningHint.IsEmpty() ? LOCTEXT("ReturningHint", "처음으로 돌아가는 중") : DaysScene.ReturningHint);
+			DaysWidget->SetHint(DaysScene.ReturningHint.IsEmpty() ? LOCTEXT("ReturningHint", "시작 화면으로 돌아가는 중") : DaysScene.ReturningHint);
 			EnterStage(EStage::Returning);
 		}
 		return;
