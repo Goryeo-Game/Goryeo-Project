@@ -23,6 +23,7 @@ TArray<FRescueNeighbor> GaegyeongRescue::GetNeighbors()
 		Woman.SafeLine = LOCTEXT("NeighborWoman_Safe_1", "이제야 숨이 쉬어지네. 고마워요, 정말 고마워요.");
 		Woman.SavedNote = LOCTEXT("NeighborWoman_Saved", "연기 속에서 길을 잃은 아낙이 큰길로 나갔다.");
 		Woman.LostNote = LOCTEXT("NeighborWoman_Lost", "연기 속에서 부르던 아낙의 목소리가 멎었다.");
+		Woman.LeftNote = LOCTEXT("NeighborWoman_Left", "옆집은 비어 있었다. 그 밤에 이미 떠난 뒤였다.");
 		Woman.WalkSpeed = 290.0f;
 		Woman.EnduranceSeconds = 210.0f;
 		Woman.AbsentIfKnown = TEXT("GranaryKeeper.Tell");

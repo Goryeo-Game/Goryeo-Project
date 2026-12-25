@@ -11,9 +11,13 @@
 #include "InputAction.h"
 #include "InputCoreTypes.h"
 #include "InputMappingContext.h"
+#include "Rescue/GaegyeongRescue.h"
+#include "Sound/StorySoundSubsystem.h"
 #include "Testimony/RecordBookWidget.h"
 #include "Testimony/TestimonyListenerComponent.h"
 #include "Testimony/WitnessActor.h"
+
+#define LOCTEXT_NAMESPACE "RecordBook"
 
 void URecordBookComponent::SetupBookInput(UEnhancedInputComponent* InputComponent, UTestimonyListenerComponent* InListener)
 {
@@ -71,7 +75,7 @@ void URecordBookComponent::OnToggleBook()
 	{
 		CloseBook(false);
 	}
-	else if (Listener && !Listener->IsListening() && !Listener->IsSuspended())
+	else if (!bLocked && Listener && !Listener->IsListening() && !Listener->IsSuspended())
 	{
 		OpenBook();
 	}
@@ -168,6 +172,7 @@ void URecordBookComponent::OpenBook()
 		Widget->OnMethodPicked.BindUObject(this, &URecordBookComponent::OnMethodPicked);
 		Widget->OnConfirmPicked.BindUObject(this, &URecordBookComponent::OnConfirm);
 		Widget->OnBackPicked.BindUObject(this, &URecordBookComponent::CloseBook, false);
+		Widget->OnPaperTouched.BindUObject(this, &URecordBookComponent::OnPaperTouched);
 	}
 
 	bOpen = true;
@@ -188,6 +193,7 @@ void URecordBookComponent::OpenBook()
 		CollectEntries();
 		ShowChoosingPage();
 	}
+	ShowKeepsakes();
 	Widget->FadeIn();
 }
 
@@ -240,6 +246,75 @@ void URecordBookComponent::CollectEntries()
 			Entry.PlainRecord = PlainText;
 			Entry.MaskedRecord = MaskedText;
 		}
+	}
+}
+
+void URecordBookComponent::ShowKeepsakes()
+{
+	const TSet<FName>& Knowledge = Listener->GetKnowledge();
+	auto Knows = [&Knowledge](const FString& Name) { return Knowledge.Contains(FName(*Name)); };
+
+	TArray<FRememberedPersonView> Remembered;
+	TArray<FKeptPaperView> Papers;
+	// 불타는 골목에 들어서기 전에는 보여 줄 것이 없다.
+	if (Knows(TEXT("Fire.Begun")))
+	{
+		for (const FRescueNeighbor& Neighbor : GaegyeongRescue::GetNeighbors())
+		{
+			const FString NeighborId = Neighbor.NeighborId.ToString();
+			const bool bMet = Neighbor.bStoryPerson || Knows(TEXT("Fire.Met.") + NeighborId);
+
+			FRememberedPersonView& PersonView = Remembered.AddDefaulted_GetRef();
+			PersonView.PersonId = Neighbor.NeighborId;
+			PersonView.Name = bMet ? Neighbor.DisplayName : Neighbor.UnseenName;
+			if (Knows(TEXT("Fire.Saved.") + NeighborId))
+			{
+				PersonView.State = ERememberedState::Saved;
+				PersonView.Name = Neighbor.DisplayName;
+				PersonView.Note = Neighbor.SavedNote;
+			}
+			else if (Knows(TEXT("Fire.Lost.") + NeighborId))
+			{
+				PersonView.State = ERememberedState::Lost;
+				PersonView.Note = Neighbor.LostNote;
+			}
+			else if (Knows(TEXT("Fire.Left.") + NeighborId))
+			{
+				PersonView.State = ERememberedState::Left;
+				PersonView.Name = LOCTEXT("LeftName", "먼저 떠난 이웃");
+				PersonView.Note = Neighbor.LeftNote;
+			}
+			else if (Knows(TEXT("Fire.Met.") + NeighborId))
+			{
+				PersonView.State = ERememberedState::Following;
+				PersonView.Note = LOCTEXT("FollowingNote", "곁에서 따라오고 있다.");
+			}
+			else
+			{
+				PersonView.Note = LOCTEXT("UnmetNote", "아직 데리고 나오지 못했다.");
+			}
+		}
+
+		const FText MissingNote = Knows(TEXT("Fire.Over")) ? LOCTEXT("PaperBurned", "불에 타 버렸다") : LOCTEXT("PaperMissing", "아직 줍지 못했다");
+		const TArray<FRescuePaper> AllPapers = GaegyeongRescue::GetPapers();
+		for (int32 PaperIndex = 0; PaperIndex < AllPapers.Num(); ++PaperIndex)
+		{
+			FKeptPaperView& PaperView = Papers.AddDefaulted_GetRef();
+			PaperView.PaperNumber = PaperIndex + 1;
+			PaperView.Title = AllPapers[PaperIndex].Title;
+			PaperView.Body = AllPapers[PaperIndex].Body;
+			PaperView.bTaken = Knows(FString::Printf(TEXT("Fire.Paper%d"), PaperIndex + 1));
+			PaperView.MissingNote = MissingNote;
+		}
+	}
+	Widget->SetKeepsakes(Remembered, Papers);
+}
+
+void URecordBookComponent::OnPaperTouched()
+{
+	if (UStorySoundSubsystem* Sounds = GetWorld()->GetSubsystem<UStorySoundSubsystem>())
+	{
+		Sounds->PlayEffect(TEXT("Paper"), 0.6f);
 	}
 }
 
@@ -299,3 +374,5 @@ APlayerController* URecordBookComponent::GetLocalController() const
 	APlayerController* Controller = OwnerPawn ? Cast<APlayerController>(OwnerPawn->GetController()) : nullptr;
 	return Controller && Controller->IsLocalController() ? Controller : nullptr;
 }
+
+#undef LOCTEXT_NAMESPACE

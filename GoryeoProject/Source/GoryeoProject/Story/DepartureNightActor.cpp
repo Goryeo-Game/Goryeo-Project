@@ -6,6 +6,7 @@
 #include "GoryeoProjectCharacter.h"
 #include "InputCoreTypes.h"
 #include "Rescue/RescueWidget.h"
+#include "Story/ProcessionActor.h"
 #include "Testimony/TestimonyListenerComponent.h"
 #include "World/StoryPlaceActor.h"
 
@@ -19,11 +20,14 @@ namespace DepartureNightSettings
 	constexpr float HoldToLeaveSeconds = 1.1f;
 
 	/** 행렬을 한동안 바라본 뒤에 화면이 어두워진다. */
-	constexpr float CoverDelaySeconds = 2.8f;
+	constexpr float ShortestWatchSeconds = 6.0f;
+	constexpr float LongestWatchSeconds = 20.0f;
+	/** 임금이 문 앞을 지난 뒤에도 이만큼은 더 바라본다. */
+	constexpr float WatchAfterKingSeconds = 4.5f;
 	constexpr float CoverSeconds = 3.3f;
 
-	/** 문밖의 행렬이 있는 쪽 (문을 기준으로 한 cm) */
-	const FVector ProcessionOffset(2300.0, 0.0, 150.0);
+	/** 이야기를 다 듣고 문에서 이만큼 가까워지면 임금의 행렬이 지나가기 시작한다. */
+	constexpr double ProcessionCallDistance = 1300.0;
 }
 
 ADepartureNightActor::ADepartureNightActor()
@@ -41,6 +45,11 @@ void ADepartureNightActor::Begin(AStoryPlaceActor* NewPlace, AGoryeoProjectChara
 		return;
 	}
 	NightListener = NightPlayer->FindComponentByClass<UTestimonyListenerComponent>();
+	if (NightListener)
+	{
+		SnowLesson.Begin(NightPlace, NightPlayer, NightListener->GetKnowledge());
+		NightListener->OnAskPicked.BindUObject(this, &ADepartureNightActor::OnAskPicked);
+	}
 
 	FTransform Gate;
 	if (!NightPlace->FindMark(TEXT("Exit"), Gate))
@@ -50,6 +59,12 @@ void ADepartureNightActor::Begin(AStoryPlaceActor* NewPlace, AGoryeoProjectChara
 		return;
 	}
 	GateLocation = Gate.GetLocation();
+
+	Procession = GetWorld()->SpawnActor<AProcessionActor>();
+	if (Procession)
+	{
+		Procession->Begin(*NightPlace);
+	}
 
 	if (APlayerController* Controller = GetPlayerController())
 	{
@@ -64,6 +79,16 @@ void ADepartureNightActor::Begin(AStoryPlaceActor* NewPlace, AGoryeoProjectChara
 
 void ADepartureNightActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	SnowLesson.End();
+	if (NightListener)
+	{
+		NightListener->OnAskPicked.Unbind();
+	}
+	if (IsValid(Procession))
+	{
+		Procession->Destroy();
+	}
+	Procession = nullptr;
 	if (GuideWidget)
 	{
 		GuideWidget->RemoveFromParent();
@@ -79,6 +104,10 @@ void ADepartureNightActor::Tick(float DeltaTime)
 	if (!IsValid(NightPlayer) || !NightListener || !GetPlayerController())
 	{
 		return;
+	}
+	if (SnowLesson.Update(DeltaTime))
+	{
+		NightListener->ContinueAnswer();
 	}
 	if (bWatching)
 	{
@@ -100,7 +129,7 @@ void ADepartureNightActor::UpdateGuide(float DeltaTime)
 	// 이야기를 듣거나 책을 펼친 동안에는 안내를 감춘다.
 	if (NightListener->IsListening() || NightListener->IsSuspended())
 	{
-		GuideWidget->SetPrompt(FText::GetEmpty(), 0.0f);
+		GuideWidget->SetPrompt(SnowLesson.IsTeaching() ? LOCTEXT("LessonSkip", "[E] 마저 쓴다") : FText::GetEmpty(), 0.0f);
 		GuideWidget->SetMarks({});
 		HeldSeconds = 0.0f;
 		return;
@@ -126,6 +155,10 @@ void ADepartureNightActor::UpdateGuide(float DeltaTime)
 	GuideWidget->SetMarks(Marks);
 
 	const FVector PlayerLocation = NightPlayer->GetActorLocation();
+	if (bHeardAll && Procession && FVector::Dist2D(PlayerLocation, GateLocation) < DepartureNightSettings::ProcessionCallDistance)
+	{
+		Procession->CallRoyalParty();
+	}
 	const bool bAtGate = FVector::Dist2D(PlayerLocation, GateLocation) < DepartureNightSettings::GateReach || PlayerLocation.X > GateLocation.X;
 	if (!bAtGate)
 	{
@@ -153,6 +186,24 @@ void ADepartureNightActor::UpdateGuide(float DeltaTime)
 	}
 }
 
+bool ADepartureNightActor::OnAskPicked(FName AskId)
+{
+	if (!SnowLesson.Start(AskId))
+	{
+		return false;
+	}
+
+	if (GuideWidget)
+	{
+		const FText Title = AskId == FName(TEXT("ChildLearningLetters.Stone")) ? LOCTEXT("Lesson_Stone", "石 · 돌")
+			: AskId == FName(TEXT("ChildLearningLetters.Home")) ? LOCTEXT("Lesson_Home", "家 · 집")
+			: AskId == FName(TEXT("ChildLearningLetters.Live")) ? LOCTEXT("Lesson_Live", "生 · 살다")
+			: LOCTEXT("Lesson_Go", "去 · 가다");
+		GuideWidget->ShowNote(Title, LOCTEXT("LessonBody", "눈 위에 한 획씩 쓴다. 돌이가 옆에 따라 쓴다."), 5.0f);
+	}
+	return true;
+}
+
 void ADepartureNightActor::StartWatching()
 {
 	bWatching = true;
@@ -161,7 +212,13 @@ void ADepartureNightActor::StartWatching()
 
 	FPassingDaysScene DaysScene;
 	DaysScene.Days = MakeDays();
-	DaysScene.CoverDelay = DepartureNightSettings::CoverDelaySeconds;
+	DaysScene.CoverDelay = DepartureNightSettings::ShortestWatchSeconds;
+	if (Procession)
+	{
+		// 아직 듣지 못한 이야기가 있는 채로 밤을 마쳐도, 임금이 지나가는 것은 보고 떠난다.
+		Procession->CallRoyalParty();
+		DaysScene.CoverDelay = FMath::Clamp(Procession->GetSecondsUntilKing() + DepartureNightSettings::WatchAfterKingSeconds, DepartureNightSettings::ShortestWatchSeconds, DepartureNightSettings::LongestWatchSeconds);
+	}
 	DaysScene.CoverSeconds = DepartureNightSettings::CoverSeconds;
 	OnNightOver.ExecuteIfBound(DaysScene);
 }
@@ -172,7 +229,7 @@ void ADepartureNightActor::WatchProcession(float DeltaTime) const
 	FVector ViewLocation;
 	FRotator ViewRotation;
 	Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
-	const FRotator WantedRotation = (GateLocation + DepartureNightSettings::ProcessionOffset - ViewLocation).Rotation();
+	const FRotator WantedRotation = ((Procession ? Procession->GetWatchPoint() : GateLocation + FVector(1000.0, 0.0, 150.0)) - ViewLocation).Rotation();
 	Controller->SetControlRotation(FMath::RInterpTo(Controller->GetControlRotation(), WantedRotation, DeltaTime, 1.6f));
 }
 

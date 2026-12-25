@@ -22,7 +22,7 @@ void FLowStance::Begin(AGoryeoProjectCharacter* NewCharacter)
 	}
 }
 
-void FLowStance::Update(float DeltaTime)
+void FLowStance::Update(float DeltaTime, bool bHoldLow)
 {
 	AGoryeoProjectCharacter* Owner = Character.Get();
 	const APlayerController* Controller = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
@@ -31,7 +31,7 @@ void FLowStance::Update(float DeltaTime)
 		return;
 	}
 
-	const bool bWantsLow = Controller->IsInputKeyDown(EKeys::C) || Controller->IsInputKeyDown(EKeys::Gamepad_RightThumbstick);
+	const bool bWantsLow = bHoldLow || Controller->IsInputKeyDown(EKeys::C) || Controller->IsInputKeyDown(EKeys::Gamepad_RightThumbstick);
 	Amount = FMath::FInterpConstantTo(Amount, bWantsLow ? 1.0f : 0.0f, DeltaTime, 4.0f);
 
 	// 카메라가 이 메시에 붙어 있다. 메시는 보이지 않으므로 통째로 내린다.

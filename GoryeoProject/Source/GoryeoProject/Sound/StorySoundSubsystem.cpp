@@ -144,7 +144,17 @@ void UStorySoundSubsystem::PlayEffect(const FString& EffectName, float Volume, c
 
 bool UStorySoundSubsystem::IsSpeaking(const FString& SpeakerId) const
 {
-	return VoiceWave && CurrentVoiceName.StartsWith(SpeakerId + TEXT("_"));
+	FString Speaker;
+	if (!VoiceWave || !CurrentVoiceName.Split(TEXT("_"), &Speaker, nullptr))
+	{
+		return false;
+	}
+	// 여러 날 만나는 사람은 이름 뒤에 며칠째인지를 나타내는 번호가 붙는다. (예: Makdong1_Open_1)
+	while (!Speaker.IsEmpty() && FChar::IsDigit(Speaker[Speaker.Len() - 1]))
+	{
+		Speaker.LeftChopInline(1);
+	}
+	return Speaker == SpeakerId;
 }
 
 float UStorySoundSubsystem::GetVoiceLoudness(const FString& SpeakerId) const

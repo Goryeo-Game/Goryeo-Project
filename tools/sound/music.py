@@ -66,6 +66,45 @@ def days():
     for at,m,L,v in((0,A2,11.5,.17),(9.4,A2-5,11,.15),(18.8,A2,12.5,.20),(19.2,E3,11,.11),(30,A2-5,12,.15),(40.6,A2,12,.16),(51,A2-5,10.5,.14)): put(w,bow(m,L,v),at,.05)
     for at,v in((.5,.22),(9.6,.22),(18.4,.16),(19.6,.34),(29.6,.20),(41.8,.20),(52.0,.16)): put(w,buk(v),at,0)
     g*=.80;d*=.30;w*=.85;return g+.60*wet(g,3.0,4000)+d+.95*wet(d,3.8,3400)+w+.40*wet(w,2.8,1400)
+def prologue(T,cues):
+    """시작 장면의 음악. cues는 장면이 바뀌는 때(초)다: 도읍, 지도, 정변, 도하, 흥화진, 통주, 남하, 떠남, 끝."""
+    N=int(T*SR);g,d,w,p=[np.zeros((N,2)) for _ in range(4)];E2,G2,A2,D3,E3,G3,A3,C4,D4,E4,G4,A4=40,43,45,50,52,55,57,59,62,64,67,69;c=list(cues)
+    def P(at,m,v,o=0,L=None): 
+        if at<T-.5: put(g,pluck(m,v,L or (6 if m<53 else 4.8),o or None),at+R.normal()*.012,-.25+.012*(m-52))
+    def D(at,ms,ds,v): put(d,flute(ms,ds,v),at,.28)
+    def W(at,m,L,v): put(w,bow(m,L,v),at,.05)
+    def K(at,v,f=62): put(p,buk(v,f),at,0)
+    def low(at,v):                                      # 땅을 울리는 큰북
+        n=int(3.2*SR);t=np.arange(n)/SR;y=np.sin(2*np.pi*np.cumsum(41*(1+.8*np.exp(-t/.03)))/SR)*np.exp(-t/.75)+.5*lp(R.normal(size=n),240,1)*np.exp(-t/.10)*4;put(p,y*v,at,0)
+    # 도읍: 낮은 아쟁 위에 대금 한 가락
+    low(.15,.5);W(0,A2,c[1]+1,.20);W(0,E3,c[1],.10);P(.5,A2,.6);P(2.1,E3,.66,'떨');D(2.9,[A3,D4,E4,D4,C4,A3],[1.1,.8,2.6,.6,1.1,2.2],.30);P(5.6,A3,.5);P(6.6,E3,.55,'떨')
+    # 지도: 가야금이 걸음을 옮긴다
+    a=c[1];W(a,A2-5,c[2]-a,.16);b=.92;pat=[(0,A2,.6,0),(1,E3,.45,0),(2,A3,.5,0),(3,C4,.6,'꺾'),(5,A3,.4,0),(6,E3,.55,'떨')];k=0
+    while a+k*8*b<c[2]-1.5: [P(a+(k*8+q)*b,m+(0 if k%2==0 else (-2 if m<50 else 0)),v,o) for q,m,v,o in pat if a+(k*8+q)*b<c[2]-.6];K(a+k*8*b,.22);k+=1
+    D(a+6.5,[E4,D4,C4,A3],[2.4,.7,1.3,3.2],.24)
+    # 정변: 북이 다가온다
+    a=c[2];low(a,.95);W(a,E2,c[3]-a+.6,.24);W(a,E2+6,c[3]-a+.4,.075);t=a+.9;q=0
+    while t<c[3]-1.1: u=(t-a)/(c[3]-a);K(t,(.34 if q%4==0 else .17)*(.7+.7*u),58);t+=.46 if q%4!=3 else .69;q+=1
+    for i,(m,v) in enumerate(((E3,.7),(G3,.6),(E3,.6),(D3,.6),(E3,.75))): P(a+1.2+i*2.05,m,v,'떨' if m==E3 else 0)
+    # 도하: 말발굽처럼 몰아치는 북
+    a=c[3];low(a,1.15);low(a+.42,.7);W(a,E2,c[4]-a+1,.30);W(a,A2+1,c[4]-a,.12);t=a+1.3;q=0
+    while t<c[4]-.9: u=(t-a)/(c[4]-a);K(t,(.42,.16,.25)[q%3]*(.62+.62*u),(56,66,62)[q%3]);t+=(.30,.17,.23)[q%3]*(1-.10*u);q+=1
+    D(a+1.0,[E4,G4,A4,G4,E4,D4,E4],[1.5,.7,2.8,.6,1.4,.6,2.6],.36)
+    for q in np.arange(a+3.2,c[4]-2.,3.4): low(q,.62)
+    # 흥화진: 북만 남아 버틴다
+    a=c[4];low(a,.8);W(a,A2,c[5]-a+.8,.20);W(a,E3,c[5]-a,.09);t=a+1.1
+    while t<c[5]-.7: K(t,.40,60);K(t+.55,.20,60);t+=1.65
+    P(a+.9,A3,.62);P(a+1.8,E4,.68,'떨');P(a+3.6,D4,.55);P(a+4.4,E4,.68,'떨')
+    # 통주: 모두 멎고 대금만
+    a=c[5];low(a,.85);W(a+.4,A2-5,c[6]-a,.15);D(a+.9,[A4,G4,E4,D4,C4,A3],[2.5,.6,1.5,.7,1.3,2.8],.34)
+    # 남하: 다시 북, 점점 가깝게
+    a=c[6];low(a,.95);W(a,E2,c[7]-a+.6,.26);t=a+.8;q=0
+    while t<c[7]-.6: u=(t-a)/(c[7]-a);K(t,(.40 if q%2==0 else .20)*(.6+.7*u),58);t+=.44*(1-.32*u);q+=1
+    P(a+1.,E3,.7,'떨');P(a+3.1,G3,.66);P(a+4.1,A3,.72);P(a+5.2,E3,.8,'떨')
+    # 떠남: 첫 가락으로 돌아온다
+    a=c[7];low(a,.6);W(a,A2,c[8]-a+4,.20);W(a+2,E3,c[8]-a+1,.10);D(a+1.4,[A4,G4,E4,D4,C4,A3],[3.0,.8,2.0,.9,1.6,4.4],.33);P(a+.6,A2,.66);P(a+4.6,E3,.6,'떨');P(a+6.6,A3,.5);P(a+8.4,C4,.6,'꺾');P(a+10.4,A3,.42);P(a+11.6,E3,.5,'떨')
+    low(c[8]+.9,.75);P(c[8]+1.2,A2,.7);P(c[8]+2.6,E3,.5,'떨')
+    g*=.80;d*=.32;w*=.85;p*=.95;y=g+.6*wet(g,3.0,4000)+d+.95*wet(d,3.8,3400)+w+.40*wet(w,2.8,1400)+p+.45*wet(p,2.6,900);n=int(2.5*SR);y[-n:]*=np.linspace(1,0,n)[:,None];return y
 def loop(x,F):
     n=len(x)-F;u=np.sin(np.linspace(0,np.pi/2,F));y=x[:n].copy();s=(slice(None),)+(None,)*(x.ndim-1);y[:F]=x[:F]*u[s]+x[n:]*u[::-1][s];return y
 def night():
@@ -88,4 +127,5 @@ def out(n,x,peak,sr=SR,rms=None):
 if __name__=='__main__':
     import sys
     if 'days' in sys.argv: out('PassingDays_Music',days(),.70)     # 사흘 장면의 음악만 만든다
+    elif 'prologue' in sys.argv: import json;q=json.load(open('prologue_cues.json'));out('Prologue_Music',prologue(q['T'],q['cues']),.86)      # 장면의 길이는 voices.py가 만든 해설에 맞춘다
     else: out('GaegyeongNight_Music',music(),.70);out('Night_Wind',night(),0,rms=-27);out('Torch_Fire',fire(),0,rms=-24)

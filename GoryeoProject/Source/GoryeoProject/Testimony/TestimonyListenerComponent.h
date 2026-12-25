@@ -28,6 +28,10 @@ public:
 	/** 한 사람의 이야기를 끝까지 들었을 때 */
 	FSimpleDelegate OnWitnessHeard;
 
+	/** 말을 골랐을 때 대답보다 먼저 보여 줄 것이 있는지 묻는다. true를 돌려주면 ContinueAnswer를 부를 때까지 기다린다. */
+	TDelegate<bool(FName /*AskId*/)> OnAskPicked;
+	void ContinueAnswer();
+
 	bool IsListening() const { return CurrentWitness != nullptr; }
 
 	/** 기록책을 펼친 동안에는 말을 걸 수 없게 한다. */
@@ -124,6 +128,8 @@ private:
 	FString CurrentVoiceGroup;
 	int32 LineIndex = 0;
 	bool bSayingFarewell = false;
+	/** 고른 말의 대답이 장면 뒤에 기다리고 있는지 */
+	bool bAnswerWaiting = false;
 	/** 이 말을 보여 준 때. 잘못 두 번 눌러 말을 놓치지 않게 한다. */
 	double LineShownSeconds = 0.0;
 

@@ -81,6 +81,10 @@ void ARescueMissionActor::Begin(AStoryPlaceActor* NewPlace, AGoryeoProjectCharac
 	{
 		ExitLocation = Mark.GetLocation();
 	}
+	if (Listener)
+	{
+		Listener->AddKnowledge(TEXT("Fire.Begun"));
+	}
 	SetupBarriers();
 	SetupNeighbors();
 	SetupPapers();
@@ -171,6 +175,10 @@ void ARescueMissionActor::SetupNeighbors()
 		{
 			Neighbor.CallTimeLeft = FirstCall;
 			FirstCall += 3.0f;
+		}
+		if (Neighbor.State == ENeighborState::Absent)
+		{
+			Remember(TEXT("Fire.Left."), Neighbor);
 		}
 		BurningGroups.Append(Info.BlockingFires);
 		Neighbors.Add(MoveTemp(Neighbor));
@@ -393,6 +401,7 @@ void ARescueMissionActor::UpdateNeighbors(float DeltaTime)
 			{
 				// 쓰러진 모습은 보여 주지 않는다. 부르는 소리가 멎을 뿐이다.
 				Neighbor.State = ENeighborState::Lost;
+				Remember(TEXT("Fire.Lost."), Neighbor);
 				Person->SetActorHiddenInGame(true);
 				Widget->ShowNote(FText::GetEmpty(), Neighbor.Info.LostNote, 6.0f);
 				RefreshObjectives();
@@ -416,6 +425,7 @@ void ARescueMissionActor::UpdateNeighbors(float DeltaTime)
 			if (FVector::Dist2D(Person->GetActorLocation(), ExitLocation) < ExitReach)
 			{
 				Neighbor.State = ENeighborState::Leaving;
+				Remember(TEXT("Fire.Saved."), Neighbor);
 				Say(Neighbor, TEXT("Safe_1"), Neighbor.Info.SafeLine);
 				RefreshObjectives();
 				continue;
@@ -444,6 +454,14 @@ void ARescueMissionActor::UpdateNeighbors(float DeltaTime)
 				Neighbor.bPassedGate = true;
 			}
 		}
+	}
+}
+
+void ARescueMissionActor::Remember(const TCHAR* What, const FNeighbor& Neighbor) const
+{
+	if (Listener)
+	{
+		Listener->AddKnowledge(FName(*(What + Neighbor.Info.NeighborId.ToString())));
 	}
 }
 
@@ -783,6 +801,7 @@ void ARescueMissionActor::StartFollowing(FName NeighborId)
 		if (Neighbor.Info.NeighborId == NeighborId && Neighbor.State == ENeighborState::Waiting)
 		{
 			Neighbor.State = ENeighborState::Following;
+			Remember(TEXT("Fire.Met."), Neighbor);
 			Neighbor.TrailIndex = FMath::Max(Trail.Num() - 1, 0);
 		}
 	}
@@ -802,6 +821,7 @@ void ARescueMissionActor::DoAction(const FAction& Action)
 	{
 		FNeighbor& Neighbor = Neighbors[Action.Index];
 		Neighbor.State = ENeighborState::Following;
+		Remember(TEXT("Fire.Met."), Neighbor);
 		// 지금 플레이어가 선 자리부터 따라온다.
 		Neighbor.TrailIndex = FMath::Max(Trail.Num() - 1, 0);
 		Say(Neighbor, TEXT("Found_1"), Neighbor.Info.FoundLine);
@@ -993,7 +1013,7 @@ void ARescueMissionActor::FinishMission()
 	{
 		if (Neighbor.State == ENeighborState::Absent)
 		{
-			Notes.Add(LOCTEXT("LeftEarlier", "옆집은 비어 있었다. 그 밤에 이미 떠난 뒤였다."));
+			Notes.Add(Neighbor.Info.LeftNote);
 			continue;
 		}
 		const bool bSaved = Neighbor.State == ENeighborState::Following || Neighbor.State == ENeighborState::Leaving || Neighbor.State == ENeighborState::Safe;
@@ -1002,10 +1022,11 @@ void ARescueMissionActor::FinishMission()
 		{
 			Neighbor.State = ENeighborState::Leaving;
 		}
-		if (bSaved && Listener)
-		{
-			Listener->AddKnowledge(*FString::Printf(TEXT("Fire.Saved.%s"), *Neighbor.Info.NeighborId.ToString()));
-		}
+		Remember(bSaved ? TEXT("Fire.Saved.") : TEXT("Fire.Lost."), Neighbor);
+	}
+	if (Listener)
+	{
+		Listener->AddKnowledge(TEXT("Fire.Over"));
 	}
 	int32 PaperCount = 0;
 	for (const bool bTaken : PaperTaken)

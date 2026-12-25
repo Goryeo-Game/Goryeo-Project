@@ -21,6 +21,13 @@ def treat(x,sr,p,trem,db):
     if trem: x=x*(1+.10*np.sin(w+.6))
     x=sosfilt(butter(2,75,'high',fs=SR,output='sos'),x);f=int(.02*SR);x[:f]*=np.linspace(0,1,f);x[-f:]*=np.linspace(1,0,f);x=room(x)
     a=abs(x)>.02;x=x*10**(db/20)/np.sqrt((x[a]**2).mean());return np.tanh(x*1.1)/1.1
+for _k,_v in dict(Makdong=(7,.88,.94,.010,-20),Gopdan=(2,.95,1.0,0,-20.5),Soli=(0,.95,1.27,0,-21),Handol=(5,.94,.96,0,-20.5),Kkeutsoe=(6,.92,1.10,0,-22),Bau=(8,.92,.93,0,-20.5)).items():
+    CAST.update({_k+d:_v for d in('','1','2','3','4')})          # 에피소드 1-2의 사람들. 이름 뒤의 번호는 며칠째인지를 나타낸다
+CAST['Narrator']=(7,.86,.965,0,-19.5)                             # 시작 장면의 해설
+SPOKEN={'993년':'구백구십삼 년','1009년':'천구 년','1010년':'천십 년','40만':'사십만','3만 명':'삼만 명'}      # 화면에는 숫자로 적고 읽을 때는 풀어 읽는다
+def spoken(text):
+    for a,b in SPOKEN.items(): text=text.replace(a,b)
+    return text
 COUGH={'NeighborWoman':(31,235),'NeighborYouth':(12,150),'NeighborElder':(33,112),'GranaryKeeper':(26,138)}
 def loud(x):
     """멀리 대고 외치는 목소리: 가슴소리를 줄이고 또렷한 높은 소리를 키운다."""
@@ -50,6 +57,7 @@ def perform(t,r,key,who,text):
 if __name__=='__main__':
     t=load();r=asr();cl=lambda s:re.sub(r'[^가-힣]','',s)
     for key,who,_,_,text in lines(sys.argv[1]):
+        text=spoken(text)
         if who not in CAST or (len(sys.argv)>2 and not re.search(sys.argv[2],key)): continue      # 두 번째 값을 주면 그 이름에 맞는 대사만 만든다
         if who in COUGH and not (who=='GranaryKeeper' and not re.search('Call|Run|Refuse|Safe',key)):
             y,q,h=perform(t,r,key,who,text);y=np.r_[np.zeros(int(.04*SR)),y,np.zeros(int(.12*SR))];sf.write(f'out/Voices/{key}.wav',y.astype('f4'),SR,subtype='PCM_16');print(key,round(q,2),round(len(y)/SR,1),'초 최대',round(abs(y).max(),2),'|',h,flush=True);continue

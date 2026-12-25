@@ -3,10 +3,12 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Story/PassingDaysActor.h"
+#include "Story/SnowLesson.h"
 #include "DepartureNightActor.generated.h"
 
 class AGoryeoProjectCharacter;
 class APlayerController;
+class AProcessionActor;
 class AStoryPlaceActor;
 class URescueWidget;
 class UTestimonyListenerComponent;
@@ -35,6 +37,8 @@ protected:
 private:
 
 	void UpdateGuide(float DeltaTime);
+	/** 돌이에게 글자를 가르칠 때 눈 위에 쓰는 장면을 시작한다. */
+	bool OnAskPicked(FName AskId);
 	void StartWatching();
 	/** 천천히 행렬 쪽으로 고개를 돌린다. */
 	void WatchProcession(float DeltaTime) const;
@@ -51,9 +55,15 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTestimonyListenerComponent> NightListener;
 
+	/** 문밖의 큰길을 지나는 사람들 */
+	UPROPERTY(Transient)
+	TObjectPtr<AProcessionActor> Procession;
+
 	/** 할 일과 안내를 보여 주는 화면. 불타는 골목과 같은 것을 쓴다. */
 	UPROPERTY(Transient)
 	TObjectPtr<URescueWidget> GuideWidget;
+
+	FSnowLesson SnowLesson;
 
 	bool bWatching = false;
 	FVector GateLocation = FVector::ZeroVector;

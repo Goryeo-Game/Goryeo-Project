@@ -8,7 +8,8 @@ class AGoryeoProjectCharacter;
 struct FLowStance
 {
 	void Begin(AGoryeoProjectCharacter* NewCharacter);
-	void Update(float DeltaTime);
+	/** bHoldLow이면 키를 누르지 않아도 몸을 낮춘다. */
+	void Update(float DeltaTime, bool bHoldLow = false);
 
 	/** 눈높이와 걸음을 처음으로 되돌린다. */
 	void End();

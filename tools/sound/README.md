@@ -1,10 +1,11 @@
 # 소리 만들기
 
-- `music.py`: 배경음악, 밤바람(먼 종소리 포함), 횃불. 모두 계산해서 만든 소리이며 남의 녹음을 쓰지 않았다. `python3 music.py days`는 사흘 장면의 음악(`PassingDays_Music`)만 만든다. 결과를 `SceneData/Sounds/Places`에 복사한다.
+- `music.py`: 배경음악, 밤바람(먼 종소리 포함), 횃불. 모두 계산해서 만든 소리이며 남의 녹음을 쓰지 않았다. `python3 music.py days`는 사흘 장면의 음악(`PassingDays_Music`)만 만든다. 결과를 `SceneData/Sounds/Places`에 복사한다. `python3 music.py prologue`는 시작 장면의 음악(`Prologue_Music`)이다. 장면이 바뀌는 때를 `prologue_cues.json`에서 읽어 맞추므로, 해설의 길이가 달라지면 이 파일을 고친 뒤 다시 만든다.
 - `fire_scene.py`: 불타는 골목의 집 타는 소리와 바람. `music.py`의 도구를 빌려 쓴다.
 - `effects.py`: 기침, 들보, 물, 종이처럼 한 번 나는 소리. 결과를 `SceneData/Sounds/Effects`에 복사한다.
-- `voices.py`: 대사 목소리. `python3 voices.py <GaegyeongWitnesses.cpp 경로>`로 코드에 적힌 문장을 그대로 읽는다. 결과를 `SceneData/Sounds/Voices`에 복사한다. 대사를 고치면 다시 만들어야 한다. 두 번째 값으로 이름의 일부를 주면 그 대사만 만든다. (예: `"GranaryKeeper_Call"`)
+- `voices.py`: 대사 목소리. `python3 voices.py <GaegyeongWitnesses.cpp 경로>`로 코드에 적힌 문장을 그대로 읽는다. 결과를 `SceneData/Sounds/Voices`에 복사한다. 시작 장면의 해설은 `python3 voices.py <PrologueShots.cpp 경로> Narrator`로 만든다. 대사를 고치면 다시 만들어야 한다. 두 번째 값으로 이름의 일부를 주면 그 대사만 만든다. (예: `"GranaryKeeper_Call"`)
 - `tts.py`: 음성 모델을 부르는 부분. 모델 파일은 저장소에 넣지 않았다.
+- 에피소드 1-2의 대사는 `python3 voices.py <NorthMarch.cpp 경로>`로 만든다. 이름 뒤의 번호(`Makdong1`)는 며칠째인지를 나타내며 목소리는 같다. 줄지어 걷는 발소리 `March_Steps`는 8초이고, 앞뒤 1초가 잦아들어 7초마다 이어 튼다.
 
 ## 음성 모델
 

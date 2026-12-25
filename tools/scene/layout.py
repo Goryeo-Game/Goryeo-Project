@@ -101,9 +101,8 @@ beam(w,A(1700,236,214),A(1700,188,246),5,5,1);beam(w,A(1700,226,0),A(1700,232,25
 # ---------- 큰길로 나가는 문, 멀어지는 행렬의 횃불
 gate((5250,0,0),-90,330,275,'tile','main',96,lamp=False)
 for s in(-1,1): fence((5250,s*212,0),(5250,s*262,0),215,'tile','m%d'%s,30+s,solid=False);S.solid(A(5250,s*225,150),(40,60,300));torch(A(5205,s*192,178),A(-1,0,0))
-for x,y in() if FIRE else ((7400,-60),(7560,70),(7900,-40),(8150,50),(8600,-20),(8900,30)): S.put('flameS',A(x,y,215),R3(),1.3);beam(S.chunk('wood','walkers'),A(x,y,95),A(x,y,216),4,4,1)
-if not FIRE: S.light(A(7480,0,240),(1,.46,.16),50,2200,.3,0,30);S.light(A(8500,0,240),(1,.46,.16),50,2200,.3,0,30)
-for i,(x,y,yw,L,D,h) in enumerate(((6150,-760,180,820,210,240),(6300,820,0,900,220,245),(7300,-800,180,760,200,235),(7600,860,0,900,210,240),(10400,-300,90,1900,420,520))): house((x,y,0),yw,L,D,h,'tile','far%d'%i,5,lit=(1,) if i<2 else ())
+for x,y in() if 1 else ((7400,-60),(7560,70),(7900,-40),(8150,50),(8600,-20),(8900,30)): S.put('flameS',A(x,y,215),R3(),1.3);beam(S.chunk('wood','walkers'),A(x,y,95),A(x,y,216),4,4,1)
+for i,(x,y,yw,L,D,h) in enumerate(((6880,-760,180,820,210,240),(6990,820,0,900,220,245),(8180,-800,180,760,200,235),(8420,860,0,900,210,240),(10400,-300,90,1900,420,520))): house((x,y,0),yw,L,D,h,'tile','far%d'%i,5,lit=(1,) if i<2 else ())
 S.mark('Player',(60,0,0),0)
 for x in(1545,615): S.solid(A(x,-1010,110),(460,40,260),0)      # 할머니 집 옆으로 돌아 골목 뒤로 빠져나가지 못하게 막는다
 from people import walker
@@ -121,6 +120,16 @@ for n,p,y,k in CAST:
         sf='n_'+q
         if q.startswith('skin_') and sf not in S.surf: S.surface(sf,q,(1,1,1),skin=1)
         S.chunk(sf,'npc_'+n).add(V@F.R.T+F.o,N@F.R.T,U,f)
-if not FIRE: walker(S);S.mark('Exit',(5130,0,0),0)                  # 골목 끝의 문. 밤을 마치는 자리다
-for i in range(0 if FIRE else 15): x=7350+i*110+rng.normal()*20;S.put('walker',A(x,rng.normal()*62,0),Rz(rng.normal()*8),rng.uniform(.94,1.04))
+if not FIRE:
+    S.mark('Exit',(5130,0,0),0)                             # 골목 끝의 문. 밤을 마치는 자리다
+    S.solid(A(5264,0,150),(20,330,300))                     # 행렬이 지나는 큰길로는 나가지 못한다
+    for i,(x,y) in enumerate(((5800,-1250),(5850,-600),(5900,0),(5960,620),(6030,1250))): S.mark('Road_%d'%i,(x,y,0),0)      # 피란 행렬이 왼쪽(궁궐 쪽)에서 오른쪽(동쪽)으로 지나는 큰길
+for i in range(0 if FIRE else 15): rng.normal();rng.normal();rng.normal();rng.uniform(.94,1.04)      # 예전 행렬 그림의 자리. 난수의 차례를 그대로 둔다
+if not FIRE:
+    import snow_letters
+    snow_letters.build(S)
+import palace
+palace.build(S,'after' if AFTER else 'fire' if FIRE else 'night')
 if FIRE: exec(open('after_layout.py' if AFTER else 'fire_layout.py').read())
+# 큰길 양쪽 멀리 보이는 집. 난수의 차례를 바꾸지 않으려고 맨 끝에 둔다
+for i,(x,y,yw,L,D,h) in enumerate(((6900,-2050,180,900,210,240),(7050,2150,0,900,220,240),(5500,-2300,90,900,210,240),(5560,2500,90,900,210,240))): house((x,y,0),yw,L,D,h,'tile','side%d'%i,5,lit=(2,) if not FIRE and i==1 else ())

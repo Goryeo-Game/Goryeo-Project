@@ -135,6 +135,10 @@ void UTestimonyListenerComponent::OnInteract()
 		StartListening(FindWitnessInView());
 		return;
 	}
+	if (bAnswerWaiting)
+	{
+		return;
+	}
 
 	if (bChoosing)
 	{
@@ -325,7 +329,32 @@ void UTestimonyListenerComponent::OnChoicePicked(int32 ChoiceIndex)
 	{
 		VoiceGroup = Ask.AskId.ToString();
 	}
+
+	CurrentLines = Ask.Answer;
+	CurrentVoiceGroup = VoiceGroup;
+	if (OnAskPicked.IsBound() && OnAskPicked.Execute(Ask.AskId))
+	{
+		bAnswerWaiting = true;
+		Widget->HideLine();
+		return;
+	}
 	PlayLines(Ask.Answer, VoiceGroup, false);
+}
+
+void UTestimonyListenerComponent::ContinueAnswer()
+{
+	if (!bAnswerWaiting)
+	{
+		return;
+	}
+
+	bAnswerWaiting = false;
+	if (CurrentWitness)
+	{
+		const TArray<FText> AnswerLines = CurrentLines;
+		const FString AnswerGroup = CurrentVoiceGroup;
+		PlayLines(AnswerLines, AnswerGroup, false);
+	}
 }
 
 void UTestimonyListenerComponent::SayFarewell()
@@ -421,6 +450,7 @@ void UTestimonyListenerComponent::StopListening(bool bHeardToEnd)
 	OfferedAsks.Reset();
 	LineIndex = 0;
 	bSayingFarewell = false;
+	bAnswerWaiting = false;
 
 	const UWorld* World = GetWorld();
 	if (UStorySoundSubsystem* Sounds = World ? World->GetSubsystem<UStorySoundSubsystem>() : nullptr)

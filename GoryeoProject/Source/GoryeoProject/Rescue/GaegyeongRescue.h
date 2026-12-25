@@ -17,6 +17,8 @@ struct FRescueNeighbor
 	/** 데리고 나왔을 때와 끝내 만나지 못했을 때 남는 글 */
 	FText SavedNote;
 	FText LostNote;
+	/** 이미 떠나고 없을 때 남는 글 */
+	FText LeftNote;
 	float WalkSpeed = 280.0f;
 	/** 이 시간이 지나면 부르는 소리가 멎는다. (초) */
 	float EnduranceSeconds = 240.0f;

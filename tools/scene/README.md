@@ -18,6 +18,7 @@
 
 - `flame.c`: 불길과 연기의 움직임을 계산하는 작은 유체 계산기 (`gcc -O3 -march=native -ffast-math flame.c -o flame -lm`). `../fire/fire`, `../fire/smoke`에 80장씩 만든다.
 - `fire_tex.py`: 움직이는 그림(`fire_book.png`, `smoke_book.png`)과 숯, 재가 앉은 땅의 질감
+- `snow_letters.py`, `snowcut_tex.py`: 떠나는 밤에 돌이 앞의 눈 위에 쓰는 글자와 눈을 파낸 자국의 질감. `layout.py`가 밤 장소를 만들 때 부른다.
 - `smoke_puff.c`, `smoke_puffs.py`: 돌풍에 밀려와 화면을 덮는 연기 덩어리 세 장(`tex/SmokePuff_1~3.png`). C 파일을 `gcc -O3 -march=native -ffast-math -fopenmp smoke_puff.c -lm -o smoke_puff`로 먼저 만든다. 결과를 `SceneData/Textures`에 복사한다.
 - `burn.py`: 타는 집, 무너진 들보, 불길을 놓는 부품
 - `fire_layout.py`: 불타는 골목에만 있는 배치
@@ -57,3 +58,23 @@
 
 - `book.py`, `bmat_tex.py`: 펼친 옛 책 그림. 결과 `RecordBook.png`를 `SceneData/Portraits`에 복사한다. 글자가 놓이는 자리는 `RecordBookWidget.cpp`의 `OldBook`과 같아야 한다.
 - 글꼴은 송명체(Song Myung, SIL Open Font License 1.1)다. 사흘 장면의 붓글씨는 나눔손글씨 붓(SIL Open Font License 1.1)이다. `SceneData/Fonts`에 허가서와 함께 둔다.
+
+## 피란 행렬과 궁궐
+
+- `crowd.py`, `person_info.py`: 행렬에서 걷는 사람 열아홉 가지. 증언자들의 몸(`npc_*.pkl`)을 가볍게 줄이고 말, 가마, 짐, 횃불을 더한다. 결과 `People/Walk_*.scene`을 `SceneData/People`에 복사한다.
+- `procession.py`: 행렬의 차례. `Story/ProcessionActor.cpp`에 같은 표가 있으므로 함께 고친다. `CROWD=1900 python3 preview.py proc`으로 행렬이 지나는 모습을 본다.
+- `palace.py`: 멀리 보이는 궁궐, 송악산, 산자락의 집들. `layout.py`가 세 장소 모두에서 부른다. 먼 안개를 Unreal과 같게 보려면 `HZ=.0036`(불타는 골목), `HZ=.0052`(불이 꺼진 뒤)를 준다.
+
+## 끌려가는 길 (에피소드 1-2)
+
+- `prisoners.py`: 줄에 묶인 여섯 사람. `python3 prisoners.py makdong`처럼 부르면 선 모습과 앉은 모습을 함께 만든다. 이름은 makdong, gopdan, soli, handol, kkeut, bau이다. 그다음 `python3 person.py makdong makdongsit`으로 `People/Makdong.scene`, `MakdongSit.scene`을 만든다. 한돌과 끝쇠는 낮에 뒷모습만 보이므로 앉은 모습만 게임에 넣었다.
+- `crowd.py march`: 함께 걷는 포로와 거란 군사, 낮의 한돌과 끝쇠 (`People/March_*.scene`)
+- `march_layout.py`: 눈 덮인 길과 야영지. `MARCH=day FIRE=1 AFTER=1 python3 export.py`는 `MarchDay.scene`, `MARCH=night python3 export.py`는 `MarchNight.scene`을 만든다. 길의 자리(`Road_*`)와 지나치는 물건의 자리(`Hint_*`)도 여기에 적혀 있다.
+- `march_preview.py`: 줄지어 선 사람들까지 그려 본다. 차례는 `March/MarchColumnActor.cpp`의 표와 같아야 한다. `MARCH=day HZ=.0052 FIRE=1 AFTER=1 CROWD=2500 python3 preview.py w1`, `MARCH=night CROWD=1 python3 preview.py c1`
+
+## 시작 장면
+
+- `film.py`: 장면의 그림. `python3 film.py City`처럼 부른다. 장면은 City, Coup, River, Fort, Field, Leaving이다. 게임에서 따로 움직이도록 뒤(`_back`)와 앞(`_front`)을 나누어 그린다.
+- `film_map.py`: 옛 지도와 붓 자국, 눈송이. 해안선은 Natural Earth 공개 자료(npm `world-atlas`의 `land-10m.json`을 `film_land.json`으로 저장)이고, 강과 산줄기는 어림해서 그렸다.
+- 뒤 그림은 JPG로 바꾸어 `SceneData/Prologue/<이름>_back.jpg`에, 앞 그림은 `<이름>_front.png`로 복사한다.
+- `film_cut.py`: 게임과 같은 움직임으로 이어 붙인 확인용 mp4. 글과 움직임은 `Story/PrologueShots.cpp`에서 읽는다.

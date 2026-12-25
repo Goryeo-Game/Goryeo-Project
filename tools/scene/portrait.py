@@ -2,8 +2,8 @@
 import sys,pickle,os
 from faces import *;from dress import TINT
 from PIL import Image
-ID={'general':'JiChaemun','grandmother':'OpenGateGrandmother','keeper':'GranaryKeeper','child':'ChildLearningLetters'}
-FRAME={'general':(76,204),'grandmother':(38,141),'keeper':(52,167),'child':(38,138)}      # 담을 높이 (cm)
+ID={'general':'JiChaemun','grandmother':'OpenGateGrandmother','keeper':'GranaryKeeper','child':'ChildLearningLetters','woman':'NeighborWoman','youth':'NeighborYouth','elder':'NeighborElder'}
+FRAME={'general':(76,204),'grandmother':(38,141),'keeper':(52,167),'child':(38,138),'woman':(46,162),'youth':(56,176),'elder':(50,168)}      # 담을 높이 (cm)
 W,H=720,960
 os.makedirs('portraits',exist_ok=True)
 for k in sys.argv[1:] or ID:

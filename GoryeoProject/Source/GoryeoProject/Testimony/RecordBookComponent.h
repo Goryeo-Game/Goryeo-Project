@@ -35,6 +35,9 @@ public:
 	/** 이곳의 일이 끝나, 이제부터 남길 사람을 고를 수 있다. */
 	void AllowWriting() { bMayWrite = true; }
 
+	/** 책을 꺼낼 수 없는 곳에서는 펼치지 못하게 한다. */
+	void SetLocked(bool bNewLocked) { bLocked = bNewLocked; }
+
 	/** 고를 사람이 있는지. 아무도 만나지 않았다면 적을 것도 없다. */
 	bool HasPeople() const { return !MetWitnesses.IsEmpty(); }
 
@@ -62,6 +65,9 @@ private:
 	void RememberWitnesses();
 	void CloseBook(bool bImmediately);
 	void CollectEntries();
+	/** 불타는 골목에서 만난 사람들과 주운 글을 화면에 건넨다. */
+	void ShowKeepsakes();
+	void OnPaperTouched();
 	void ShowChoosingPage();
 	void ShowSealedPage();
 
@@ -94,4 +100,5 @@ private:
 	bool bOpen = false;
 	bool bSealed = false;
 	bool bMayWrite = false;
+	bool bLocked = false;
 };

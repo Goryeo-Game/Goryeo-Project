@@ -34,6 +34,49 @@ namespace RecordBookStyle
 	constexpr float FadePerSecond = 2.2f;
 
 	const FVector2f PortraitSize(300.0f, 400.0f);
+	const FVector2f RememberedSize(231.0f, 308.0f);
+	/** 주운 글의 그림은 1200x860이다. */
+	const FVector2f PaperSmallSize(352.0f, 252.0f);
+	const FVector2f PaperOpenSize(850.0f, 609.0f);
+
+	void PlaceInScene(UCanvasPanel* Scene, UWidget* Target, float AnchorX, float AnchorY)
+	{
+		if (UCanvasPanelSlot* TargetSlot = Scene->AddChildToCanvas(Target))
+		{
+			TargetSlot->SetAnchors(FAnchors(AnchorX, AnchorY));
+			TargetSlot->SetAlignment(FVector2D(0.5, 0.0));
+			TargetSlot->SetAutoSize(true);
+		}
+	}
+
+	void FillParent(UCanvasPanel* Parent, UWidget* Target)
+	{
+		if (UCanvasPanelSlot* TargetSlot = Parent->AddChildToCanvas(Target))
+		{
+			TargetSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+			TargetSlot->SetOffsets(FMargin(0.0f));
+		}
+	}
+
+	UVerticalBoxSlot* AddCentered(UVerticalBox* Box, UWidget* Target, float TopPadding)
+	{
+		UVerticalBoxSlot* TargetSlot = Box->AddChildToVerticalBox(Target);
+		if (TargetSlot)
+		{
+			TargetSlot->SetHorizontalAlignment(HAlign_Center);
+			TargetSlot->SetPadding(FMargin(0.0f, TopPadding, 0.0f, 0.0f));
+		}
+		return TargetSlot;
+	}
+
+	FSlateBrush MakePictureBrush(UTexture2D* Picture, const FVector2f& PictureSize)
+	{
+		// SetDesiredSizeOverride는 화면에 올라가기 전에 부르면 아무 일도 하지 않으므로 크기를 브러시에 적는다.
+		FSlateBrush PictureBrush;
+		PictureBrush.SetResourceObject(Picture);
+		PictureBrush.ImageSize = PictureSize;
+		return PictureBrush;
+	}
 }
 
 /** 펼친 옛 책의 자리. tools/scene/book.py가 그린 그림의 픽셀과 같다. */
@@ -107,6 +150,9 @@ void URecordBookWidget::NativeOnInitialized()
 
 	BuildPeopleScene(RootCanvas);
 	BuildSealedScene(RootCanvas);
+	BuildRememberedScene(RootCanvas);
+	BuildPapersScene(RootCanvas);
+	BuildTabs(RootCanvas);
 	SetRenderOpacity(0.0f);
 }
 
@@ -120,21 +166,11 @@ void URecordBookWidget::BuildPeopleScene(UCanvasPanel* RootCanvas)
 		SceneSlot->SetOffsets(FMargin(0.0f));
 	}
 
-	auto PlaceAt = [this](UWidget* Target, float AnchorX, float AnchorY, float AlignX)
-	{
-		if (UCanvasPanelSlot* TargetSlot = PeopleScene->AddChildToCanvas(Target))
-		{
-			TargetSlot->SetAnchors(FAnchors(AnchorX, AnchorY));
-			TargetSlot->SetAlignment(FVector2D(AlignX, 0.0));
-			TargetSlot->SetAutoSize(true);
-		}
-	};
-
 	ChoosingTitleBlock = MakeText(30, RecordBookStyle::Light, TEXT("Bold"));
-	PlaceAt(ChoosingTitleBlock, 0.5f, 0.08f, 0.5f);
+	RecordBookStyle::PlaceInScene(PeopleScene, ChoosingTitleBlock, 0.5f, 0.08f);
 
 	PaperBlock = MakeText(17, RecordBookStyle::Muted);
-	PlaceAt(PaperBlock, 0.5f, 0.145f, 0.5f);
+	RecordBookStyle::PlaceInScene(PeopleScene, PaperBlock, 0.5f, 0.145f);
 
 	PeopleBox = WidgetTree->ConstructWidget<UHorizontalBox>();
 	if (UCanvasPanelSlot* PeopleSlot = PeopleScene->AddChildToCanvas(PeopleBox))
@@ -156,11 +192,11 @@ void URecordBookWidget::BuildPeopleScene(UCanvasPanel* RootCanvas)
 
 	BackBlock = MakeText(19, RecordBookStyle::Light);
 	BackBlock->SetText(LOCTEXT("Back", "더 둘러보기"));
-	PlaceAt(BackBlock, 0.40f, 0.89f, 0.5f);
+	RecordBookStyle::PlaceInScene(PeopleScene, BackBlock, 0.40f, 0.89f);
 
 	ConfirmBlock = MakeText(19, RecordBookStyle::Muted, TEXT("Bold"));
 	ConfirmBlock->SetText(LOCTEXT("Confirm", "책에 적기"));
-	PlaceAt(ConfirmBlock, 0.60f, 0.89f, 0.5f);
+	RecordBookStyle::PlaceInScene(PeopleScene, ConfirmBlock, 0.60f, 0.89f);
 }
 
 void URecordBookWidget::BuildSealedScene(UCanvasPanel* RootCanvas)
@@ -234,67 +270,45 @@ void URecordBookWidget::BuildColumns()
 			ColumnSlot->SetPadding(FMargin(12.0f, 0.0f));
 		}
 
-		auto AddCentered = [ColumnBox](UWidget* Target, float TopPadding)
-		{
-			if (UVerticalBoxSlot* TargetSlot = ColumnBox->AddChildToVerticalBox(Target))
-			{
-				TargetSlot->SetHorizontalAlignment(HAlign_Center);
-				TargetSlot->SetPadding(FMargin(0.0f, TopPadding, 0.0f, 0.0f));
-			}
-		};
-
 		AddFigure(Column, ColumnBox, Person.Testimony.WitnessId);
 
 		Column.NameBlock = MakeText(20, RecordBookStyle::Light, TEXT("Bold"));
 		Column.NameBlock->SetText(Person.Testimony.DisplayName);
-		AddCentered(Column.NameBlock, 12.0f);
+		RecordBookStyle::AddCentered(ColumnBox, Column.NameBlock, 12.0f);
 
 		Column.StateBlock = MakeText(16, RecordBookStyle::Muted);
-		AddCentered(Column.StateBlock, 6.0f);
+		RecordBookStyle::AddCentered(ColumnBox, Column.StateBlock, 6.0f);
 
 		if (Person.Testimony.bDangerousTruth)
 		{
 			Column.PlainBlock = MakeText(16, RecordBookStyle::Muted);
 			Column.PlainBlock->SetText(LOCTEXT("MethodPlain", "들은 그대로 적기"));
-			AddCentered(Column.PlainBlock, 14.0f);
+			RecordBookStyle::AddCentered(ColumnBox, Column.PlainBlock, 14.0f);
 
 			Column.MaskedBlock = MakeText(16, RecordBookStyle::Muted);
 			Column.MaskedBlock->SetText(LOCTEXT("MethodMasked", "이름을 가리고 적기"));
-			AddCentered(Column.MaskedBlock, 10.0f);
+			RecordBookStyle::AddCentered(ColumnBox, Column.MaskedBlock, 10.0f);
 		}
 	}
 }
 
 void URecordBookWidget::AddFigure(FPersonColumn& Column, UVerticalBox* ColumnBox, FName WitnessId)
 {
-	auto AddCentered = [ColumnBox](UWidget* Target, float TopPadding)
-	{
-		if (UVerticalBoxSlot* TargetSlot = ColumnBox->AddChildToVerticalBox(Target))
-		{
-			TargetSlot->SetHorizontalAlignment(HAlign_Center);
-			TargetSlot->SetPadding(FMargin(0.0f, TopPadding, 0.0f, 0.0f));
-		}
-	};
-
 	if (UTexture2D* PortraitTexture = PlaceMaterials::LoadPicture(FString::Printf(TEXT("Portraits/%s.png"), *WitnessId.ToString())))
 	{
 		Column.Portrait = WidgetTree->ConstructWidget<UImage>();
-		// SetDesiredSizeOverride는 화면에 올라가기 전에 부르면 아무 일도 하지 않으므로 크기를 브러시에 적는다.
-		FSlateBrush PortraitBrush;
-		PortraitBrush.SetResourceObject(PortraitTexture);
-		PortraitBrush.ImageSize = RecordBookStyle::PortraitSize;
-		Column.Portrait->SetBrush(PortraitBrush);
-		AddCentered(Column.Portrait, 0.0f);
+		Column.Portrait->SetBrush(RecordBookStyle::MakePictureBrush(PortraitTexture, RecordBookStyle::PortraitSize));
+		RecordBookStyle::AddCentered(ColumnBox, Column.Portrait, 0.0f);
 		return;
 	}
 
 	Column.Head = WidgetTree->ConstructWidget<UImage>();
 	Column.Head->SetBrush(FSlateRoundedBoxBrush(FLinearColor::White, 36.0f, FVector2f(72.0f, 72.0f)));
-	AddCentered(Column.Head, 0.0f);
+	RecordBookStyle::AddCentered(ColumnBox, Column.Head, 0.0f);
 
 	Column.Body = WidgetTree->ConstructWidget<UImage>();
 	Column.Body->SetBrush(FSlateRoundedBoxBrush(FLinearColor::White, FVector4(58.0f, 58.0f, 0.0f, 0.0f), FVector2f(128.0f, 190.0f)));
-	AddCentered(Column.Body, 8.0f);
+	RecordBookStyle::AddCentered(ColumnBox, Column.Body, 8.0f);
 }
 
 void URecordBookWidget::ShowPeople(const TArray<FRecordPersonView>& NewPeople, int32 PaperLeft, bool bNewMayWrite)
@@ -314,10 +328,8 @@ void URecordBookWidget::ShowPeople(const TArray<FRecordPersonView>& NewPeople, i
 		BuildColumns();
 	}
 
-	bSealedVisible = false;
-	bSwitchPending = false;
-	PeopleScene->SetVisibility(ESlateVisibility::HitTestInvisible);
-	SealedScene->SetVisibility(ESlateVisibility::Collapsed);
+	RecordScene = EBookScene::People;
+	RequestScene(EBookScene::People);
 	RefreshPeople();
 }
 
@@ -492,22 +504,246 @@ void URecordBookWidget::ShowSealedPage(const TArray<FText>& WrittenRecords, int3
 		NextColumn += 2;
 	}
 
-	if (ScreenAlpha > 0.0f && !bSealedVisible)
+	RecordScene = EBookScene::Sealed;
+	RequestScene(EBookScene::Sealed);
+}
+
+UCanvasPanel* URecordBookWidget::MakeKeepsakeScene(UCanvasPanel* RootCanvas, const FText& Title, const FText& Note, UTextBlock*& OutBackBlock)
+{
+	UCanvasPanel* NewScene = WidgetTree->ConstructWidget<UCanvasPanel>();
+	NewScene->SetVisibility(ESlateVisibility::Collapsed);
+	RecordBookStyle::FillParent(RootCanvas, NewScene);
+
+	UTextBlock* TitleBlock = MakeText(30, RecordBookStyle::Light, TEXT("Bold"));
+	TitleBlock->SetText(Title);
+	RecordBookStyle::PlaceInScene(NewScene, TitleBlock, 0.5f, 0.08f);
+
+	UTextBlock* NoteBlock = MakeText(17, RecordBookStyle::Muted);
+	NoteBlock->SetText(Note);
+	RecordBookStyle::PlaceInScene(NewScene, NoteBlock, 0.5f, 0.145f);
+
+	OutBackBlock = MakeText(19, RecordBookStyle::Light);
+	OutBackBlock->SetText(LOCTEXT("KeepsakeClose", "책을 덮는다"));
+	RecordBookStyle::PlaceInScene(NewScene, OutBackBlock, 0.5f, 0.89f);
+	return NewScene;
+}
+
+void URecordBookWidget::BuildRememberedScene(UCanvasPanel* RootCanvas)
+{
+	UTextBlock* SceneBackBlock = nullptr;
+	RememberedScene = MakeKeepsakeScene(RootCanvas, LOCTEXT("RememberedTitle", "불타는 골목의 사람들"),
+		LOCTEXT("RememberedNote", "이 사람들까지 적을 종이는 없다. 잊지 않는 수밖에 없다."), SceneBackBlock);
+	RememberedBackBlock = SceneBackBlock;
+
+	RememberedBox = WidgetTree->ConstructWidget<UHorizontalBox>();
+	if (UCanvasPanelSlot* BoxSlot = RememberedScene->AddChildToCanvas(RememberedBox))
 	{
-		bSwitchPending = true;
-	}
-	else
-	{
-		SwitchToSealedScene();
+		BoxSlot->SetAnchors(FAnchors(0.06f, 0.24f, 0.94f, 0.84f));
+		BoxSlot->SetOffsets(FMargin(0.0f));
 	}
 }
 
-void URecordBookWidget::SwitchToSealedScene()
+void URecordBookWidget::BuildPapersScene(UCanvasPanel* RootCanvas)
 {
-	bSwitchPending = false;
-	bSealedVisible = true;
-	PeopleScene->SetVisibility(ESlateVisibility::Collapsed);
-	SealedScene->SetVisibility(ESlateVisibility::HitTestInvisible);
+	UTextBlock* SceneBackBlock = nullptr;
+	PapersScene = MakeKeepsakeScene(RootCanvas, LOCTEXT("PapersTitle", "품에 넣은 글"),
+		LOCTEXT("PapersNote", "붉은 끈으로 묶여 있던 글이다. 누르면 펼쳐 볼 수 있다."), SceneBackBlock);
+	PapersBackBlock = SceneBackBlock;
+
+	PaperBox = WidgetTree->ConstructWidget<UHorizontalBox>();
+	if (UCanvasPanelSlot* BoxSlot = PapersScene->AddChildToCanvas(PaperBox))
+	{
+		BoxSlot->SetAnchors(FAnchors(0.06f, 0.32f, 0.94f, 0.80f));
+		BoxSlot->SetOffsets(FMargin(0.0f));
+	}
+
+	OpenPaperBox = WidgetTree->ConstructWidget<UVerticalBox>();
+	OpenPaperBox->SetVisibility(ESlateVisibility::Collapsed);
+	RecordBookStyle::PlaceInScene(PapersScene, OpenPaperBox, 0.5f, 0.18f);
+	OpenPaperImage = WidgetTree->ConstructWidget<UImage>();
+	RecordBookStyle::AddCentered(OpenPaperBox, OpenPaperImage, 0.0f);
+	OpenPaperTitleBlock = MakeText(17, RecordBookStyle::Muted, TEXT("Bold"));
+	RecordBookStyle::AddCentered(OpenPaperBox, OpenPaperTitleBlock, 14.0f);
+	OpenPaperBodyBlock = MakeText(19, RecordBookStyle::Light);
+	RecordBookStyle::AddCentered(OpenPaperBox, OpenPaperBodyBlock, 8.0f);
+}
+
+void URecordBookWidget::BuildTabs(UCanvasPanel* RootCanvas)
+{
+	TabBox = WidgetTree->ConstructWidget<UHorizontalBox>();
+	TabBox->SetVisibility(ESlateVisibility::Collapsed);
+	// 펼친 책 그림의 위쪽 빈자리에 들어가는 높이다.
+	RecordBookStyle::PlaceInScene(RootCanvas, TabBox, 0.5f, 0.008f);
+
+	const FText TabNames[] =
+	{
+		LOCTEXT("TabRecord", "기록책"),
+		LOCTEXT("TabRemembered", "불타는 골목의 사람들"),
+		LOCTEXT("TabPapers", "품에 넣은 글")
+	};
+	for (const FText& TabName : TabNames)
+	{
+		UTextBlock* TabBlock = MakeText(17, RecordBookStyle::Muted, TEXT("Bold"));
+		TabBlock->SetText(TabName);
+		if (UHorizontalBoxSlot* TabSlot = TabBox->AddChildToHorizontalBox(TabBlock))
+		{
+			TabSlot->SetPadding(FMargin(26.0f, 0.0f));
+		}
+		TabBlocks.Add(TabBlock);
+	}
+}
+
+URecordBookWidget::EBookScene URecordBookWidget::GetTabScene(int32 TabIndex) const
+{
+	return TabIndex == 1 ? EBookScene::Remembered : TabIndex == 2 ? EBookScene::Papers : RecordScene;
+}
+
+void URecordBookWidget::RefreshTabs()
+{
+	for (int32 TabIndex = 0; TabIndex < TabBlocks.Num(); ++TabIndex)
+	{
+		const bool bCurrent = GetTabScene(TabIndex) == WantedScene;
+		TabBlocks[TabIndex]->SetColorAndOpacity(FSlateColor(bCurrent || TabIndex == HoveredTab ? RecordBookStyle::Light : RecordBookStyle::Muted));
+		TabBlocks[TabIndex]->SetRenderOpacity(bCurrent ? 1.0f : 0.75f);
+	}
+}
+
+void URecordBookWidget::RequestScene(EBookScene NewScene)
+{
+	WantedScene = NewScene;
+	if (ScreenAlpha <= 0.0f)
+	{
+		ApplyWantedScene();
+	}
+	RefreshTabs();
+}
+
+void URecordBookWidget::ApplyWantedScene()
+{
+	ShownScene = WantedScene;
+	auto ShowOnly = [this](UWidget* Scene, EBookScene Kind)
+	{
+		Scene->SetVisibility(ShownScene == Kind ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	};
+	ShowOnly(PeopleScene, EBookScene::People);
+	ShowOnly(SealedScene, EBookScene::Sealed);
+	ShowOnly(RememberedScene, EBookScene::Remembered);
+	ShowOnly(PapersScene, EBookScene::Papers);
+	ClosePaper();
+}
+
+void URecordBookWidget::SetKeepsakes(const TArray<FRememberedPersonView>& NewRemembered, const TArray<FKeptPaperView>& NewPapers)
+{
+	const bool bHasKeepsakes = !NewRemembered.IsEmpty() || !NewPapers.IsEmpty();
+	TabBox->SetVisibility(bHasKeepsakes ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+
+	RememberedBox->ClearChildren();
+	for (const FRememberedPersonView& Person : NewRemembered)
+	{
+		UVerticalBox* ColumnBox = WidgetTree->ConstructWidget<UVerticalBox>();
+		if (UHorizontalBoxSlot* ColumnSlot = RememberedBox->AddChildToHorizontalBox(ColumnBox))
+		{
+			ColumnSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			ColumnSlot->SetPadding(FMargin(14.0f, 0.0f));
+		}
+
+		const bool bSaved = Person.State == ERememberedState::Saved;
+		const bool bWithMe = bSaved || Person.State == ERememberedState::Following;
+		if (UTexture2D* PortraitTexture = PlaceMaterials::LoadPicture(FString::Printf(TEXT("Portraits/%s.png"), *Person.PersonId.ToString())))
+		{
+			// 데리고 나오지 못한 사람은 어둠 속의 윤곽으로만 남는다.
+			const float Shade = bSaved ? 1.0f : bWithMe ? 0.45f : 0.03f;
+			UImage* Portrait = WidgetTree->ConstructWidget<UImage>();
+			Portrait->SetBrush(RecordBookStyle::MakePictureBrush(PortraitTexture, RecordBookStyle::RememberedSize));
+			Portrait->SetColorAndOpacity(FLinearColor(Shade, Shade, Shade, 1.0f));
+			RecordBookStyle::AddCentered(ColumnBox, Portrait, 0.0f);
+		}
+
+		UTextBlock* NameBlock = MakeText(18, bWithMe ? RecordBookStyle::Light : RecordBookStyle::Muted, TEXT("Bold"));
+		NameBlock->SetText(Person.Name);
+		RecordBookStyle::AddCentered(ColumnBox, NameBlock, 12.0f);
+
+		UTextBlock* NoteBlock = MakeText(16, bSaved ? RecordBookStyle::Light : RecordBookStyle::Muted);
+		NoteBlock->SetAutoWrapText(true);
+		NoteBlock->SetJustification(ETextJustify::Center);
+		NoteBlock->SetText(Person.Note);
+		if (UVerticalBoxSlot* NoteSlot = RecordBookStyle::AddCentered(ColumnBox, NoteBlock, 10.0f))
+		{
+			// 줄을 바꾸려면 칸의 너비를 모두 써야 한다.
+			NoteSlot->SetHorizontalAlignment(HAlign_Fill);
+		}
+	}
+
+	Papers = NewPapers;
+	HoveredPaper = INDEX_NONE;
+	PaperBox->ClearChildren();
+	PaperColumns.Reset();
+	PaperImages.Reset();
+	for (const FKeptPaperView& Paper : Papers)
+	{
+		UVerticalBox* ColumnBox = WidgetTree->ConstructWidget<UVerticalBox>();
+		if (UHorizontalBoxSlot* ColumnSlot = PaperBox->AddChildToHorizontalBox(ColumnBox))
+		{
+			ColumnSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			ColumnSlot->SetPadding(FMargin(14.0f, 0.0f));
+		}
+
+		UImage* PaperImage = WidgetTree->ConstructWidget<UImage>();
+		UTexture2D* PaperTexture = Paper.bTaken ? PlaceMaterials::LoadPicture(FString::Printf(TEXT("Portraits/Paper_%d.png"), Paper.PaperNumber)) : nullptr;
+		if (PaperTexture)
+		{
+			PaperImage->SetBrush(RecordBookStyle::MakePictureBrush(PaperTexture, RecordBookStyle::PaperSmallSize));
+		}
+		else
+		{
+			PaperImage->SetBrush(FSlateRoundedBoxBrush(FLinearColor::Transparent, 4.0f, RecordBookStyle::Muted.CopyWithNewOpacity(0.35f), 1.5f, RecordBookStyle::PaperSmallSize));
+		}
+		RecordBookStyle::AddCentered(ColumnBox, PaperImage, 0.0f);
+
+		UTextBlock* TitleBlock = MakeText(18, Paper.bTaken ? RecordBookStyle::Light : RecordBookStyle::Muted, Paper.bTaken ? TEXT("Bold") : TEXT("Regular"));
+		TitleBlock->SetText(Paper.bTaken ? Paper.Title : Paper.MissingNote);
+		RecordBookStyle::AddCentered(ColumnBox, TitleBlock, 14.0f);
+
+		PaperColumns.Add(ColumnBox);
+		PaperImages.Add(PaperImage);
+	}
+	ClosePaper();
+	RefreshPapers();
+	RefreshTabs();
+}
+
+void URecordBookWidget::RefreshPapers()
+{
+	for (int32 PaperIndex = 0; PaperIndex < PaperImages.Num(); ++PaperIndex)
+	{
+		const float Shade = !Papers[PaperIndex].bTaken || PaperIndex == HoveredPaper ? 1.0f : 0.62f;
+		PaperImages[PaperIndex]->SetColorAndOpacity(FLinearColor(Shade, Shade, Shade, 1.0f));
+	}
+}
+
+void URecordBookWidget::OpenPaper(int32 PaperIndex)
+{
+	UTexture2D* PaperTexture = PlaceMaterials::LoadPicture(FString::Printf(TEXT("Portraits/Paper_%d.png"), Papers[PaperIndex].PaperNumber));
+	OpenPaperImage->SetVisibility(PaperTexture ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	if (PaperTexture)
+	{
+		OpenPaperImage->SetBrush(RecordBookStyle::MakePictureBrush(PaperTexture, RecordBookStyle::PaperOpenSize));
+	}
+	OpenPaperTitleBlock->SetText(Papers[PaperIndex].Title);
+	OpenPaperBodyBlock->SetText(Papers[PaperIndex].Body);
+	PaperBox->SetVisibility(ESlateVisibility::Collapsed);
+	OpenPaperBox->SetVisibility(ESlateVisibility::HitTestInvisible);
+	PapersBackBlock->SetText(LOCTEXT("PaperFold", "접어 넣는다"));
+	OpenedPaper = PaperIndex;
+	OnPaperTouched.ExecuteIfBound();
+}
+
+void URecordBookWidget::ClosePaper()
+{
+	OpenedPaper = INDEX_NONE;
+	OpenPaperBox->SetVisibility(ESlateVisibility::Collapsed);
+	PaperBox->SetVisibility(ESlateVisibility::HitTestInvisible);
+	PapersBackBlock->SetText(LOCTEXT("KeepsakeClose", "책을 덮는다"));
 }
 
 void URecordBookWidget::FadeIn()
@@ -543,14 +779,16 @@ void URecordBookWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 
 	const float FadeStep = RecordBookStyle::FadePerSecond * InDeltaTime;
 
-	// 장면 전환: 사람들이 어둠 속으로 사라진 뒤 책장이 나타난다.
-	SceneAlpha = FMath::Clamp(SceneAlpha + (bSwitchPending ? -FadeStep : FadeStep), 0.0f, 1.0f);
-	if (bSwitchPending && SceneAlpha <= 0.0f)
+	// 장면 전환: 보이던 것이 어둠 속으로 사라진 뒤 다음 장면이 나타난다.
+	SceneAlpha = FMath::Clamp(SceneAlpha + (IsSwitching() ? -FadeStep : FadeStep), 0.0f, 1.0f);
+	if (IsSwitching() && SceneAlpha <= 0.0f)
 	{
-		SwitchToSealedScene();
+		ApplyWantedScene();
 	}
 	PeopleScene->SetRenderOpacity(SceneAlpha);
 	SealedScene->SetRenderOpacity(SceneAlpha);
+	RememberedScene->SetRenderOpacity(SceneAlpha);
+	PapersScene->SetRenderOpacity(SceneAlpha);
 
 	ScreenAlpha = FMath::FInterpConstantTo(ScreenAlpha, ScreenTarget, InDeltaTime, RecordBookStyle::FadePerSecond);
 	SetRenderOpacity(ScreenAlpha);
@@ -574,16 +812,43 @@ FReply URecordBookWidget::NativeOnMouseButtonDoubleClick(const FGeometry& InGeom
 
 FReply URecordBookWidget::HandleClick(const FPointerEvent& InMouseEvent)
 {
-	if (InMouseEvent.GetEffectingButton() != EKeys::LeftMouseButton || ScreenTarget <= 0.0f || bSwitchPending)
+	if (InMouseEvent.GetEffectingButton() != EKeys::LeftMouseButton || ScreenTarget <= 0.0f || IsSwitching())
 	{
 		return FReply::Handled();
 	}
 
 	const FVector2D ClickPosition(InMouseEvent.GetScreenSpacePosition());
 
-	if (bSealedVisible)
+	const int32 TabIndex = FindTabAt(ClickPosition);
+	if (TabIndex != INDEX_NONE)
 	{
-		if (IsPointInside(CloseBlock, ClickPosition))
+		if (GetTabScene(TabIndex) != ShownScene)
+		{
+			RequestScene(GetTabScene(TabIndex));
+		}
+		return FReply::Handled();
+	}
+
+	if (ShownScene == EBookScene::Papers)
+	{
+		if (OpenedPaper != INDEX_NONE)
+		{
+			// 펼친 글은 어디를 눌러도 접힌다.
+			ClosePaper();
+			OnPaperTouched.ExecuteIfBound();
+			return FReply::Handled();
+		}
+		const int32 PaperIndex = FindPaperAt(ClickPosition);
+		if (PaperIndex != INDEX_NONE)
+		{
+			OpenPaper(PaperIndex);
+			return FReply::Handled();
+		}
+	}
+	if (ShownScene != EBookScene::People)
+	{
+		const UWidget* SceneBack = ShownScene == EBookScene::Sealed ? CloseBlock : ShownScene == EBookScene::Papers ? PapersBackBlock : RememberedBackBlock;
+		if (IsPointInside(SceneBack, ClickPosition))
 		{
 			OnBackPicked.ExecuteIfBound();
 		}
@@ -624,9 +889,25 @@ FReply URecordBookWidget::HandleClick(const FPointerEvent& InMouseEvent)
 
 FReply URecordBookWidget::NativeOnMouseMove(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
-	if (!bSealedVisible)
+	const FVector2D PointerPosition(InMouseEvent.GetScreenSpacePosition());
+	const int32 NewHoveredTab = FindTabAt(PointerPosition);
+	if (NewHoveredTab != HoveredTab)
 	{
-		const int32 NewHoveredPerson = FindPersonAt(FVector2D(InMouseEvent.GetScreenSpacePosition()));
+		HoveredTab = NewHoveredTab;
+		RefreshTabs();
+	}
+	if (ShownScene == EBookScene::Papers)
+	{
+		const int32 NewHoveredPaper = OpenedPaper == INDEX_NONE ? FindPaperAt(PointerPosition) : INDEX_NONE;
+		if (NewHoveredPaper != HoveredPaper)
+		{
+			HoveredPaper = NewHoveredPaper;
+			RefreshPapers();
+		}
+	}
+	else if (ShownScene == EBookScene::People)
+	{
+		const int32 NewHoveredPerson = FindPersonAt(PointerPosition);
 		if (NewHoveredPerson != HoveredPerson)
 		{
 			HoveredPerson = NewHoveredPerson;
@@ -643,6 +924,34 @@ int32 URecordBookWidget::FindPersonAt(const FVector2D& ScreenPosition) const
 		if (IsPointInside(Columns[PersonIndex].Area, ScreenPosition))
 		{
 			return PersonIndex;
+		}
+	}
+	return INDEX_NONE;
+}
+
+int32 URecordBookWidget::FindPaperAt(const FVector2D& ScreenPosition) const
+{
+	for (int32 PaperIndex = 0; PaperIndex < PaperImages.Num(); ++PaperIndex)
+	{
+		if (Papers[PaperIndex].bTaken && IsPointInside(PaperColumns[PaperIndex], ScreenPosition))
+		{
+			return PaperIndex;
+		}
+	}
+	return INDEX_NONE;
+}
+
+int32 URecordBookWidget::FindTabAt(const FVector2D& ScreenPosition) const
+{
+	if (TabBox->GetVisibility() == ESlateVisibility::Collapsed)
+	{
+		return INDEX_NONE;
+	}
+	for (int32 TabIndex = 0; TabIndex < TabBlocks.Num(); ++TabIndex)
+	{
+		if (IsPointInside(TabBlocks[TabIndex], ScreenPosition))
+		{
+			return TabIndex;
 		}
 	}
 	return INDEX_NONE;

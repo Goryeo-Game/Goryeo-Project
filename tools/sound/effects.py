@@ -45,6 +45,43 @@ def gust():
     y=bp(w,70,260,1)*1.5*(1+.5*sw)+bp(w,260,900,1)*np.clip(e*1.2+.35*sw,0,2)*.75+bp(w,900,2600,1)*np.clip(e-.35+.2*sw,0,1)*.35;y*=e
     for at in(1.05,1.32,1.78,2.7): i=int(at*SR);m=int(.12*SR);u=np.arange(m)/SR;y[i:i+m]+=(np.sin(2*np.pi*118*u)*np.exp(-u/.03)*.5+lp(r.normal(size=m),700,1)*np.exp(-u/.012)*.9)*r.uniform(.25,.5)*abs(y).max()
     return y
+def snow(seed):
+    """언 눈 위를 막대로 긋는 소리. 얼음 알갱이가 부스러진다"""
+    r=np.random.default_rng(seed);n=int(.62*SR);u=np.arange(n)/SR;L=r.uniform(.30,.44);e=np.clip(u/.04,0,1)*np.clip((L-u)/.10,0,1);y=bp(r.normal(size=n),700,3400,1)*e*(.5+.7*np.abs(lp(r.normal(size=n),45,1))*9)*.6+lp(r.normal(size=n),480,1)*e*1.3
+    for _ in range(46): i=int(r.uniform(.01,L)*SR);m=int(r.uniform(.004,.014)*SR);y[i:i+m]+=bp(r.normal(size=m),1600,7200,1)*np.exp(-np.arange(m)/(m*.28))*r.uniform(.2,1.3)
+    return y
+def procession():
+    """언 길을 밟고 지나가는 행렬: 발소리, 말발굽, 갑옷과 가마의 삐걱임. 다가왔다가 멀어진다"""
+    r=np.random.default_rng(91);T=46;n=T*SR;y=np.zeros(n);t=np.arange(n)/SR;e=np.clip((t-1)/11,0,1)**1.3*np.clip((T-t)/13,0,1)**1.2
+    def at(s,x,v): i=int(s*SR);m=min(len(x),n-i);y[i:i+m]+=x[:m]*v if m>0 else 0
+    def step(f,L): m=int(.16*SR);u=np.arange(m)/SR;return lp(r.normal(size=m),f,1)*np.exp(-u/.018)*2.2+bp(r.normal(size=m),1100,4200,1)*np.exp(-u/L)*.55*np.clip(u/.006,0,1)
+    def hoof(): m=int(.12*SR);u=np.arange(m)/SR;f=r.uniform(330,430);return (np.sin(2*np.pi*f*u)*np.exp(-u/.013)+.6*np.sin(2*np.pi*f*2.3*u)*np.exp(-u/.007))*1.4+lp(r.normal(size=m),900,1)*np.exp(-u/.012)*1.6
+    for _ in range(24):
+        s=r.uniform(0,.58);g=r.uniform(.12,.5);f=r.uniform(260,520);L=r.uniform(.02,.045);d=.571*r.uniform(.96,1.04)
+        while s<T-.3: at(s+r.normal()*.012,step(f,L),g*r.uniform(.7,1.1));s+=d
+    for h,(a,b) in enumerate(((3,24),(7,30),(9,34))):
+        s=a+r.random()
+        while s<b: [at(s+k*.285+r.normal()*.008,hoof(),.42*r.uniform(.7,1.1)*np.sin(np.pi*(s-a)/(b-a))**.7) for k in range(4)];s+=1.14
+    for _ in range(80):                                 # 쇠붙이
+        m=int(.35*SR);u=np.arange(m)/SR;f=r.uniform(2100,4600);at(r.uniform(2,T-4),sum(np.sin(2*np.pi*f*k*u)*np.exp(-u/(.06/k)) for k in(1,1.47,2.09)),r.uniform(.02,.07))
+    for _ in range(26):                                 # 가마채
+        m=int(r.uniform(.25,.5)*SR);u=np.arange(m)/m;f=r.uniform(240,420)*(1+.25*u);x=np.sign(np.sin(2*np.pi*np.cumsum(f)/SR))*np.hanning(m);at(r.uniform(12,36),bp(x,500,1700,1),r.uniform(.05,.16))
+    w=lp(y,3800,1);return w*e
+def march():
+    """줄지어 눈길을 걷는 발소리. 앞뒤로 1초씩 잦아들어 7초마다 이어 틀 수 있다"""
+    r=np.random.default_rng(97);T=8;n=T*SR;y=np.zeros(n);t=np.arange(n)/SR
+    def at(s,x,v): i=int(s*SR);m=min(len(x),n-i);y[i:i+m]+=x[:m]*v if m>0 else 0
+    def step(L): m=int(.30*SR);u=np.arange(m)/SR;c=np.zeros(m);[c.__setitem__(slice(i,i+260),c[i:i+260]+bp(r.normal(size=260),1500,5200,1)*np.exp(-np.arange(260)/60)*r.uniform(.2,.9)) for i in r.integers(0,int(.17*SR),16)];return lp(r.normal(size=m),420,1)*np.exp(-u/.03)*1.6+bp(r.normal(size=m),900,3400,1)*np.clip(u/.02,0,1)*np.exp(-u/L)*.5+c*.5
+    for k in range(13):
+        s=r.uniform(0,.7);g=(.62 if k==0 else r.uniform(.10,.36));d=.71*r.uniform(.96,1.05);L=r.uniform(.035,.07)
+        while s<T-.35: at(s+r.normal()*.02,step(L),g*r.uniform(.65,1.1));s+=d
+    s=.4
+    while s<T-.6:                                       # 옆에서 천천히 걷는 말
+        for q in range(4): m=int(.14*SR);u=np.arange(m)/SR;at(s+q*.31+r.normal()*.012,lp(r.normal(size=m),700,1)*np.exp(-u/.02)*2.,.20*r.uniform(.7,1.1))
+        s+=1.24
+    for _ in range(3):                                  # 당겨지는 삼줄
+        m=int(r.uniform(.3,.6)*SR);u=np.arange(m)/m;x=np.sign(np.sin(2*np.pi*np.cumsum(r.uniform(150,260)*(1+.4*u))/SR))*(r.random(m)<.5);at(r.uniform(1,6.4),bp(x*np.hanning(m),600,2100,1),.10)
+    return lp(y,5200,1)*np.sqrt(np.clip(t,0,1))*np.sqrt(np.clip(T-t,0,1))
 def save(k,x,db):
     f=int(.01*SR);x[:f]*=np.linspace(0,1,f);x[-f*4:]*=np.linspace(1,0,f*4);a=abs(x)>abs(x).max()*.05;x=np.tanh(x*10**(db/20)/np.sqrt((x[a]**2).mean()));sf.write(f'out/Effects/{k}.wav',x.astype('f4'),SR,subtype='PCM_16');print(k,round(len(x)/SR,2),round(abs(x).max(),2))
 if __name__=='__main__':
@@ -53,4 +90,5 @@ if __name__=='__main__':
     save('Water_Fill',fill(),-20);save('Water_Pour',pour(),-16);save('Paper',paper(),-24)
     save('Palm',palm(),-15);save('Charcoal',charcoal(),-23);save('Beam_Fall',fall(),-12)
     for i in range(3): save(f'Brush_{i+1}',brush(60+i),-27)
-    save('Gust',gust(),-19)
+    save('Gust',gust(),-19);save('Procession',procession(),-21)
+    for i in range(3): save(f'Snow_{i+1}',snow(80+i),-25);save('March_Steps',march(),-24)

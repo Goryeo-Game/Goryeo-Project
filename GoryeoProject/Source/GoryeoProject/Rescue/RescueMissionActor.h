@@ -155,6 +155,8 @@ private:
 	void PushBeams(FBarrier& Barrier);
 	void FinishMission();
 
+	/** 이 사람이 어떻게 되었는지 아는 것에 더한다. 기록책과 다음 날 아침이 이것을 본다. */
+	void Remember(const TCHAR* What, const FNeighbor& Neighbor) const;
 	void Say(const FNeighbor& Neighbor, const FString& VoiceSuffix, const FText& Line);
 	bool IsReachable(const FNeighbor& Neighbor) const;
 	int32 CountNeighbors(ENeighborState State) const;

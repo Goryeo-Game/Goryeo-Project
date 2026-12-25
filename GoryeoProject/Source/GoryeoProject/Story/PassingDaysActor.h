@@ -20,6 +20,9 @@ struct FPassingDaysScene
 	float SecondsPerLetter = 0.115f;
 	/** 참이면 글을 다 적은 뒤 어둠이 걷히지 않고, 키를 누를 때까지 기다린다. */
 	bool bEnding = false;
+	/** 마지막 화면에서 키를 기다리는 동안과 누른 뒤에 보이는 안내. 비어 있으면 처음으로 돌아간다고 알린다. */
+	FText EndingHint;
+	FText ReturningHint;
 };
 
 /** 검은 화면에 날이 지나는 글을 적고, 그 뒤에서 다음 장소를 세운 다음 어둠을 걷는다. */

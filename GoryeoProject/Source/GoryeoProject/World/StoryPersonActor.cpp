@@ -17,8 +17,6 @@
 
 namespace StoryPersonSettings
 {
-	/** 이보다 멀면 움직이지 않는다. 그림자를 다시 그리는 일을 줄인다. (cm) */
-	constexpr float MotionDistance = 1500.0f;
 	/** 이보다 가까이 오면 플레이어를 바라본다. (cm) */
 	constexpr float NoticeDistance = 520.0f;
 	constexpr float MaxHeadYawDegrees = 34.0f;
@@ -52,9 +50,12 @@ bool AStoryPersonActor::HasPerson(const FString& PersonId)
 	return FPaths::FileExists(StoryPersonSettings::GetFilePath(PersonId));
 }
 
-bool AStoryPersonActor::BuildPerson(const FString& NewPersonId)
+bool AStoryPersonActor::BuildPerson(const FString& NewPersonId, const AStoryPersonActor* Twin)
 {
 	PersonId = NewPersonId;
+	SpeakerId = PersonId;
+	SpeakerId.RemoveFromEnd(TEXT("Sit"));
+	SpeakerId.RemoveFromStart(TEXT("March_"));
 
 	FStoryPlaceData Data;
 	if (!Data.LoadFromFile(StoryPersonSettings::GetFilePath(PersonId)))
@@ -65,16 +66,22 @@ bool AStoryPersonActor::BuildPerson(const FString& NewPersonId)
 	{
 		NeckLocation = Neck->Location;
 	}
+	if (const FPlaceMark* Lamp = Data.Marks.FindByPredicate([](const FPlaceMark& Mark) { return Mark.Name == TEXT("Lamp"); }))
+	{
+		LampLocation = Lamp->Location;
+	}
 
 	for (const FPlaceSurface& Surface : Data.Surfaces)
 	{
 		Materials.Add(PlaceMaterials::CreateForPerson(this, Surface, GetActorTransform(), static_cast<float>(NeckLocation.Z)));
 	}
 
-	for (const FPlaceMesh& Source : Data.Meshes)
+	for (int32 MeshIndex = 0; MeshIndex < Data.Meshes.Num(); ++MeshIndex)
 	{
+		const FPlaceMesh& Source = Data.Meshes[MeshIndex];
 		UMaterialInstanceDynamic* Material = Materials.IsValidIndex(Source.SurfaceIndex) ? Materials[Source.SurfaceIndex].Get() : nullptr;
-		UStaticMesh* Mesh = PlaceMeshes::Build(this, Source, Material);
+		UStaticMesh* Mesh = Twin && Twin->Meshes.IsValidIndex(MeshIndex) ? Twin->Meshes[MeshIndex].Get() : PlaceMeshes::Build(this, Source, Material);
+		Meshes.Add(Mesh);
 		if (!Mesh)
 		{
 			UE_LOG(LogGoryeoProject, Warning, TEXT("만들 수 없는 모양입니다: %s"), *Source.Name);
@@ -85,9 +92,10 @@ bool AStoryPersonActor::BuildPerson(const FString& NewPersonId)
 		Component->SetMobility(EComponentMobility::Movable);
 		Component->SetupAttachment(RootComponent);
 		Component->SetStaticMesh(Mesh);
+		Component->SetMaterial(0, Material);
 		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Component->SetCastShadow(Source.bCastShadow);
-		Component->SetWorldPositionOffsetDisableDistance(static_cast<int32>(StoryPersonSettings::MotionDistance));
+		Component->SetWorldPositionOffsetDisableDistance(static_cast<int32>(MotionDistance));
 		// 고개를 돌려도 화면 가장자리에서 사라지지 않게 한다.
 		Component->SetBoundsScale(1.15f);
 		Component->RegisterComponent();
@@ -120,11 +128,35 @@ bool AStoryPersonActor::WalkToward(const FVector& Target, float Speed, float Del
 	SetActorLocationAndRotation(NewLocation, NewRotation);
 	UpdateFacing();
 
+	AdvanceSteps(Speed * DeltaTime);
+	return false;
+}
+
+void AStoryPersonActor::WalkAt(const FVector& NewLocation, float NewYaw, float WalkedDistance)
+{
+	SetActorLocationAndRotation(NewLocation, FRotator(0.0, NewYaw, 0.0));
+	UpdateFacing();
+	AdvanceSteps(WalkedDistance);
+}
+
+void AStoryPersonActor::AdvanceSteps(float WalkedDistance)
+{
 	// 두 걸음에 약 120cm를 간다.
 	constexpr float StrideLength = 120.0f;
-	WalkPhase = FMath::Fmod(WalkPhase + Speed * DeltaTime / StrideLength * UE_TWO_PI, UE_TWO_PI);
+	WalkPhase = FMath::Fmod(WalkPhase + WalkedDistance / StrideLength * UE_TWO_PI, UE_TWO_PI);
 	bWalkedThisTick = true;
-	return false;
+}
+
+void AStoryPersonActor::SetRhythm(float NewRhythm)
+{
+	Phase += NewRhythm;
+	WalkPhase = FMath::Fmod(NewRhythm, UE_TWO_PI);
+}
+
+bool AStoryPersonActor::FindLamp(FVector& OutLocation) const
+{
+	OutLocation = LampLocation.Get(FVector::ZeroVector);
+	return LampLocation.IsSet();
 }
 
 bool AStoryPersonActor::TurnToward(const FVector& Target, float DeltaTime)
@@ -176,6 +208,10 @@ void AStoryPersonActor::Tick(float DeltaTime)
 
 	WalkAmount = FMath::FInterpTo(WalkAmount, bWalkedThisTick ? 1.0f : 0.0f, DeltaTime, 7.0f);
 	bWalkedThisTick = false;
+	if (IsHidden())
+	{
+		return;
+	}
 
 	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
 	if (!Controller || !Controller->PlayerCameraManager)
@@ -183,14 +219,14 @@ void AStoryPersonActor::Tick(float DeltaTime)
 		return;
 	}
 	const FVector ViewLocation = Controller->PlayerCameraManager->GetCameraLocation();
-	if (FVector::DistSquared(ViewLocation, GetActorLocation()) > FMath::Square(StoryPersonSettings::MotionDistance))
+	if (FVector::DistSquared(ViewLocation, GetActorLocation()) > FMath::Square(MotionDistance))
 	{
 		return;
 	}
 
 	const UStorySoundSubsystem* Sounds = GetWorld()->GetSubsystem<UStorySoundSubsystem>();
-	const bool bSpeaking = Sounds && Sounds->IsSpeaking(PersonId);
-	const float Loudness = bSpeaking ? Sounds->GetVoiceLoudness(PersonId) : 0.0f;
+	const bool bSpeaking = Sounds && Sounds->IsSpeaking(SpeakerId);
+	const float Loudness = bSpeaking ? Sounds->GetVoiceLoudness(SpeakerId) : 0.0f;
 	const float WantedMouth = StoryPersonSettings::MaxMouth * FMath::Clamp(FMath::Sqrt(Loudness) * 2.3f - 0.12f, 0.0f, 1.0f);
 	Mouth = FMath::FInterpTo(Mouth, WantedMouth, DeltaTime, 17.0f);
 
